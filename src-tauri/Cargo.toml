@@ -1,0 +1,20 @@
+[package]
+name = "boncuk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+boncuk-core = { path = "../crates/core" }
+boncuk-mac = { path = "../crates/mac" }
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.13", features = ["macos-private-api", "protocol-asset"] }
+tauri-plugin-global-shortcut = "2"

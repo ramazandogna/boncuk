@@ -1,0 +1,132 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { attempt, call, on, type Device, type Settings, type Snapshot } from './api';
+import { draw, escape, ownsKey, sound } from './dom';
+import { coffee, icon, logo, type Icon } from './icons';
+import { speak, speedName, w, type Word } from './words';
+
+type Section = 'general' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
+const SECTIONS: [Section, Icon][] = [
+  ['general', 'general'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['shortcuts', 'keyboard'], ['about', 'info'],
+];
+
+const page = document.getElementById('page')!;
+let app: Snapshot;
+let devices: Device[] = [];
+let section: Section = 'general';
+let listening: 'openShortcut' | 'recordShortcut' | null = null;
+let problem = '';
+
+type Choice = [value: string | number, label: string, disabled?: boolean];
+
+const row = (label: string, note: string, control: string) =>
+  `<label class="st"><span>${label}${note ? `<small>${note}</small>` : ''}</span>${control}</label>`;
+
+/** The value travels as JSON, so numbers stay numbers. */
+const choose = (key: keyof Settings, label: string, choices: Choice[], note = '') => row(label, note,
+  `<select data-c="${key}">${choices.map(([value, text, off]) =>
+    `<option value='${escape(JSON.stringify(value))}'${value === (app.settings[key] ?? '') ? ' selected' : ''}${off ? ' disabled' : ''}>${escape(text)}</option>`).join('')}</select>`);
+
+const toggle = (key: keyof Settings, label: string, note = '') =>
+  `<button class="st" role="switch" aria-checked="${!!app.settings[key]}" data-a="toggle" data-v="${key}"><span>${label}${note ? `<small>${note}</small>` : ''}</span><i class="sw"></i></button>`;
+
+const named = (values: [string, Word][]): Choice[] => values.map(([value, word]) => [value, w(word)]);
+
+/** `ctrl+alt+KeyB` as people know it: ⌃⌥B. */
+const keysName = (keys: string) => keys.split('+').map(k => ({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')).join('');
+
+const pages: Record<Section, () => string> = {
+  general: () => choose('place', w('place'), [['left', w('placeLeft')], ['notch', w('placeNotch')], ['right', w('placeRight')]], app.notch || app.settings.place !== 'notch' ? '' : w('noNotch'))
+    + choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
+    + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
+    + choose('language', w('language'), [['system', w('languageSystem')], ['tr', 'Türkçe'], ['en', 'English']])
+    + toggle('openAtLogin', w('openAtLogin')),
+  screenSettings: () => choose('quality', w('quality'), named([['best', 'best'], ['high', 'high'], ['balanced', 'balanced']]))
+    + choose('frameRate', w('smoothness'), [30, 60, 120].map((f): Choice => [f, w('frames', `${f}`), f === 120 && !app.fastDisplay]), w('fastNote'))
+    + toggle('grid', w('grid'), w('gridNote')) + toggle('showCursor', w('cursor')),
+  voiceSettings: () => choose('microphone', w('microphone'), [['', w('macChoice')], ...devices.map((d): Choice => [d.id, d.name])])
+    + choose('noise', w('noise'), named([['off', 'off'], ['light', 'light'], ['medium', 'medium'], ['strong', 'strong'], ['veryStrong', 'veryStrong']]))
+    + choose('loudness', w('loudness'), named([['youtube', 'youtube'], ['narration', 'narration'], ['untouched', 'untouched']]))
+    + toggle('softenPlosives', w('plosives'), w('plosivesNote')),
+  player: () => toggle('digitSeek', w('digits'), w('digitsNote'))
+    + choose('startSpeed', w('startSpeed'), [.5, 1, 1.25, 1.5, 2].map((s): Choice => [s, speedName(s)]))
+    + (app.captions ? choose('captionLanguage', w('captionLanguage'), named([['tr', 'turkish'], ['en', 'english'], ['ja', 'japanese']]), w('captionNote')) : ''),
+  shortcuts: () => {
+    const fixed: [Word, string][] = [['keysRecord', '⌘R  ⌘P'], ['keysSound', '⌘M  ⌘S'], ['keysPictures', '⌘K  ⌘G'], ['keysTabs', '⌘1  ⌘2  ⌘3'], ['keysPlay', '␣  ⌃⌘F'], ['keysSelect', '⌘A  ⌫'], ['keysUndo', '⌘Z  ⌘C']];
+    const own: ['openShortcut' | 'recordShortcut', Word][] = [['openShortcut', 'keysOpen'], ['recordShortcut', 'keysAnywhere']];
+    return fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${keys}</kbd></div>`).join('')
+      + own.map(([key, word]) => `<div class="st short"><span>${w(word)}</span><button class="keys" data-a="listen" data-v="${key}" aria-label="${w(word)}: ${w('change')}">${listening === key ? w('pressKeys') : keysName(app.settings[key])}</button></div>`).join('')
+      + (problem ? `<small class="warn" role="alert">${problem}</small>` : '');
+  },
+  about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')} ${w('coffeeSoon')}</p><button class="pl d" data-a="link" data-v="project">${w('project')}</button></div></div>
+    <div class="st"><span>Boncuk ${app.version}</span><button class="pl" data-a="quit">${w('quit')}</button></div>${toggle('announcements', w('announcements'))}
+    <div class="st"><span>${w('madeBy')}<small>Ramazan Doğan</small></span><button class="pl" data-a="story">${w('story')}</button></div>`,
+};
+
+function render() {
+  draw(page, `<div class="mw" role="dialog" aria-label="${w('settingsTitle')}"><div class="mh" data-tauri-drag-region>${logo()}<b>${w('settingsTitle')}</b><button class="ib" data-a="close" aria-label="${w('close')}">${icon('close')}</button></div>
+    <div class="se"><div class="sm">${SECTIONS.map(([name, sign]) => `<button data-a="section" data-v="${name}" aria-pressed="${section === name}">${icon(sign)}${w(name)}</button>`).join('')}</div>
+    <div class="sp" data-scroll><h3>${w(section)}</h3>${pages[section]()}</div></div></div>`);
+}
+
+async function set(key: string, value: unknown) {
+  problem = '';
+  try {
+    await attempt('set', { key, value });
+    sound('sec');
+  } catch (error) {
+    problem = key.endsWith('Shortcut') ? w('keysTaken') : w('failed', String(error));
+    render();
+  }
+}
+
+const close = () => { sound('kapa'); void getCurrentWindow().close(); };
+
+page.addEventListener('click', event => {
+  const { a, v = '' } = (event.target as Element).closest<HTMLElement>('[data-a]')?.dataset ?? {};
+  if (a === 'close') close();
+  else if (a === 'section') { section = v as Section; listening = null; problem = ''; sound('tik'); render(); }
+  else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
+  else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
+  else if (a === 'link') void call('link', { name: v });
+  else if (a === 'story') { void call('story'); void getCurrentWindow().close(); }
+  else if (a === 'quit') void call('quit');
+});
+
+page.addEventListener('change', event => {
+  const control = event.target as HTMLSelectElement;
+  const key = control.dataset.c, value: unknown = JSON.parse(control.value);
+  if (key) void set(key, key === 'microphone' && value === '' ? null : value);
+});
+
+addEventListener('keydown', event => {
+  if (listening) {
+    event.preventDefault();
+    if (event.key === 'Escape') { listening = null; return render(); }
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
+    const held = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'super'].filter(Boolean);
+    // One modifier alone would take a normal key away from every app.
+    if (held.filter(k => k !== 'shift').length < 1 || held.length < 2) { problem = w('keysTaken'); return render(); }
+    const key = listening;
+    listening = null;
+    void set(key, [...held, event.code].join('+'));
+    return;
+  }
+  if (ownsKey(event)) return;
+  if (event.key === 'Escape' || (event.metaKey && event.key.toLowerCase() === 'w')) close();
+  if (event.metaKey && event.key.toLowerCase() === 'q') void call('quit');
+});
+
+async function refresh() {
+  const next = await call<Snapshot>('snapshot');
+  if (!next) return;
+  app = next;
+  speak(app.tongue);
+  render();
+}
+
+export async function start() {
+  on('changed', () => void refresh());
+  await refresh();
+  devices = await call<Device[]>('microphones') ?? [];
+  render();
+}

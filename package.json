@@ -1,0 +1,19 @@
+{
+  "name": "boncuk",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "ui:dev": "vite ui",
+    "ui:build": "tsc -p ui && vite build ui",
+    "check": "tsc -p ui"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

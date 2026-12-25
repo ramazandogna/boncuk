@@ -1,0 +1,44 @@
+#!/bin/sh
+# Tries the real app without a person at the mouse. Development builds only.
+#   trial.sh build          builds the app under the test identity, which keeps its permissions
+#   trial.sh start          starts it with its own folder, target/trial-app
+#   trial.sh do <line>...   runs lines of src-tauri/src/trial.rs and prints the answers
+#   trial.sh look <png> [x y width height]   a picture of Boncuk's windows only
+#   trial.sh stop           ends the app that `start` started
+set -eu
+cd "$(dirname "$0")/.."
+id=com.ramazandogna.boncuk.proof
+folder="$PWD/target/trial-app"
+app="$PWD/target/debug/bundle/macos/Boncuk.app"
+sign() { codesign --force --sign - -r="designated => identifier \"$id\"" "$1" 2>/dev/null; }
+pid() { pgrep -f "^$app/Contents/MacOS/boncuk" || true; }
+case "$1" in
+build)
+  pnpm exec tauri build --debug --bundles app --config "{\"identifier\":\"$id\"}"
+  sign "$app"
+  cargo build -q -p boncuk-mac --example look
+  look=target/example-look.app
+  mkdir -p "$look/Contents/MacOS"
+  sed "s/capture-proof</look</" experiments/capture-proof/Info.plist > "$look/Contents/Info.plist"
+  cp target/debug/examples/look "$look/Contents/MacOS/look"
+  sign "$look"
+  ;;
+start)
+  mkdir -p "$folder"
+  rm -f "$folder/in" "$folder/out"
+  open -n --env "BONCUK_TRIAL=$folder" --stdout "$folder/log" --stderr "$folder/log" "$app"
+  ;;
+do)
+  shift
+  touch "$folder/out"
+  before=$(wc -l < "$folder/out")
+  printf '%s\n' "$@" > "$folder/next"
+  mv "$folder/next" "$folder/in"
+  tries=0
+  while [ $(($(wc -l < "$folder/out") - before)) -lt $# ] && [ $tries -lt 600 ]; do sleep 0.05; tries=$((tries + 1)); done
+  tail -n +$((before + 1)) "$folder/out"
+  ;;
+look) shift; open -n -W target/example-look.app --args "$@" ;;
+stop) kill $(pid) ;;
+pid) pid ;;
+esac

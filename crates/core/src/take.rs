@@ -74,11 +74,6 @@ impl Take {
         }
         None
     }
-
-    /// Every raw file that this take, or an undo, still needs.
-    pub fn files(&self) -> impl Iterator<Item = &str> {
-        self.history.iter().flatten().chain(&self.parts).map(|p| p.file.as_str())
-    }
 }
 
 fn slice(parts: &[Part], range: Range<u64>) -> Vec<Part> {
@@ -164,12 +159,5 @@ mod tests {
         t.replace(0..u64::MAX, None);
         assert_eq!(t.length(), 0);
         assert_eq!(t.locate(0), None);
-    }
-
-    #[test]
-    fn files_needed_by_undo_are_kept() {
-        let mut t = take();
-        t.replace(0..100, Some(part("b", 0, 10)));
-        assert!(t.files().any(|f| f == "a"));
     }
 }

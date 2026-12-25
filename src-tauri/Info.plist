@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>LSUIElement</key><true/>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
+  <key>NSMicrophoneUsageDescription</key><string>Boncuk records your voice when you start a recording. It stays on your Mac.</string>
+  <key>NSCameraUsageDescription</key><string>Boncuk shows your camera on the screen while you record. It stays on your Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Boncuk writes captions for your recordings on this Mac.</string>
+</dict>
+</plist>

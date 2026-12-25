@@ -1,0 +1,105 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+
+export type Kind = 'screen' | 'voice';
+export type PhaseName = 'idle' | 'confirming' | 'starting' | 'recording' | 'paused' | 'finishing';
+export type Phase = { name: PhaseName; kind?: Kind };
+export type Area = 'display' | 'window' | 'region';
+export type Place = 'notch' | 'left' | 'right';
+export type Level = 'same' | 'close' | 'share';
+
+export interface Settings {
+  language: 'system' | 'tr' | 'en';
+  place: Place;
+  keepHours: number;
+  sounds: 'off' | 'quiet' | 'normal';
+  openAtLogin: boolean;
+  quality: 'best' | 'high' | 'balanced';
+  frameRate: number;
+  grid: boolean;
+  showCursor: boolean;
+  microphone: string | null;
+  noise: 'off' | 'light' | 'medium' | 'strong' | 'veryStrong';
+  loudness: 'youtube' | 'narration' | 'untouched';
+  softenPlosives: boolean;
+  digitSeek: boolean;
+  startSpeed: number;
+  captionLanguage: 'tr' | 'en' | 'ja';
+  announcements: boolean;
+  openShortcut: string;
+  recordShortcut: string;
+  storySeen: boolean;
+  useMicrophone: boolean;
+  useMacSound: boolean;
+  useCamera: boolean;
+  usePicture: boolean;
+  area: Area;
+}
+
+export interface Device { id: string; name: string }
+
+export interface Snapshot {
+  settings: Settings;
+  tongue: 'tr' | 'en';
+  phase: Phase;
+  seconds: number;
+  voice: { bars: number[]; canUndo: boolean } | null;
+  microphone: Device | null;
+  fastDisplay: boolean;
+  notch: boolean;
+  captions: boolean;
+  version: string;
+  waiting: string | null;
+}
+
+export interface Entry {
+  path: string;
+  name: string;
+  media: 'video' | 'sound' | 'picture';
+  bytes: number;
+  seconds: number;
+  width: number;
+  height: number;
+  frameRate: number;
+  created: number;
+}
+
+export interface Plan { bytes: number; sizes: [number | null, number | null, number | null] }
+export interface Line { start: number; end: number; text: string }
+export interface Pane { x: number; y: number; width: number; height: number; radius: number }
+
+interface Events {
+  changed: null;
+  library: null;
+  opened: null;
+  record: null;
+  finished: null;
+  story: null;
+  bar: number;
+  level: number;
+  progress: number;
+  key: string;
+  notice: { name: string; detail: string };
+  open: Entry;
+}
+
+export const on = <K extends keyof Events>(name: K, run: (value: Events[K]) => void) =>
+  void listen<Events[K]>(name, event => run(event.payload));
+
+/** Asks the app for something. Problems are logged, and `undefined` comes back. */
+export async function call<T = void>(name: string, values?: Record<string, unknown>): Promise<T | undefined> {
+  try {
+    return await invoke<T>(name, values);
+  } catch (error) {
+    console.error(name, error);
+    return undefined;
+  }
+}
+
+/** The same, for callers that show the problem themselves. */
+export const attempt = <T>(name: string, values?: Record<string, unknown>) => invoke<T>(name, values);
+
+export const thumbnail = async (path: string) => {
+  const bytes = await call<ArrayBuffer>('thumbnail', { path });
+  return bytes ? URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })) : undefined;
+};

@@ -60,10 +60,9 @@ impl Host {
         self.fit();
     }
 
-    /// The page tells its height and where it wants glass.
-    pub fn layout(&self, height: f64, panes: Vec<Pane>) {
-        let changed = self.size.replace((self.size.get().0, height)).1 != height;
-        if changed {
+    /// The page tells its size and where it wants glass.
+    pub fn layout(&self, width: f64, height: f64, panes: Vec<Pane>) {
+        if self.size.replace((width, height)) != (width, height) {
             self.fit();
         }
         if *self.panes.borrow() != panes {

@@ -1,0 +1,461 @@
+import { call, on, thumbnail, type Area, type Entry, type Kind, type Pane, type Place, type Snapshot } from './api';
+import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
+import { coffee, eye, icon, type Icon } from './icons';
+import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
+
+/** Bars of the waveform for each second. The same number is in the core. */
+const RATE = 12;
+/** A short take does not fill the whole width. */
+const LEAST = 72;
+
+type Tab = 'screen' | 'voice' | 'library';
+type Mode = 'end' | 'over' | 'again';
+
+const page = document.getElementById('page')!;
+let app: Snapshot;
+let tab: Tab = 'screen';
+let list: Entry[] = [];
+let started = 0;
+let story: number | null = null;
+let note = '';
+let noteTimer = 0;
+
+/** The voice take as it is drawn. The real one is in the app. */
+const take = {
+  bars: [] as number[],
+  head: 0,
+  selection: null as [number, number] | null,
+  mode: 'end' as Mode,
+  /** The part that was changed last, and what to say about it. */
+  fresh: null as [number, number] | null,
+  message: '',
+  playing: 0,
+};
+
+const TOGGLES: [name: 'useMicrophone' | 'useMacSound' | 'useCamera' | 'usePicture', icon: Icon, word: Word, key: string][] = [
+  ['useMicrophone', 'microphone', 'microphone', '⌘+m'],
+  ['useMacSound', 'sound', 'macSound', '⌘+s'],
+  ['useCamera', 'camera', 'camera', '⌘+k'],
+  ['usePicture', 'picture', 'picture', '⌘+g'],
+];
+
+const phase = () => app.phase.name;
+const busy = (kind: Kind) => app.phase.kind === kind && phase() !== 'idle' && phase() !== 'confirming';
+const live = (kind: Kind) => app.phase.kind === kind && (phase() === 'recording' || phase() === 'paused');
+const asking = (kind: Kind) => app.phase.kind === kind && phase() === 'confirming';
+
+// Pages
+
+const eyeButton = (action: string, label: string, state: 'calm' | 'ask' | 'live') =>
+  `<button class="eye" data-a="${action}" ${keyed('⌘+r')} aria-label="${label}">${eye(state)}</button>`;
+const cancelButton = () => `<button class="pl" data-a="cancel" ${keyed('Escape')}>${w('cancel')} ${hint('Escape')}</button>`;
+const startButton = () => `<button class="pl d" data-a="confirm" ${keyed('Enter')}>${w('start')} ${hint('Enter')}</button>`;
+
+const nav = (off = false) => `<div class="nv"${off ? ' inert style="opacity:.4"' : ''}><div class="sr gl" data-glass role="group">${
+  (['screen', 'voice', 'library'] as const).map((t, i) =>
+    `<button data-a="tab" data-v="${t}" ${keyed(`⌘+${i + 1}`)} aria-pressed="${tab === t}">${w(t)}</button>`).join('')
+}</div><div class="sr one gl" data-glass><button data-a="settings" ${keyed('⌘+,')} aria-label="${w('settings')}">${icon('settings')}</button></div></div>`;
+
+const footer = () => phase() === 'confirming' ? '' :
+  `<div class="fo"><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>`;
+
+const card = (content: string) => `${nav()}<div class="p gl sb2" data-glass>${content}${footer()}</div>`;
+
+function summary() {
+  const used = TOGGLES.filter(t => app.settings[t[0]]).map(t => w(t[2]));
+  if (!used.length) return w('allOff');
+  return `${used.map((name, i) => i && name !== w('macSound') ? lower(name) : name).join(', ')} ${w('on')}`;
+}
+
+function screenPage() {
+  if (busy('screen')) return phase() === 'recording' || phase() === 'paused' ? recordingBar() : waiting(phase() === 'finishing');
+  const ask = asking('screen');
+  const areas: [Area, Word][] = [['display', 'display'], ['window', 'window'], ['region', 'region']];
+  return card(`${eyeButton(ask ? 'confirm' : 'ask', ask ? w('start') : w('recordScreen'), ask ? 'ask' : 'calm')}
+    <div class="cp">${ask ? w('startScreen') : `${w('recordScreen')} ${hint('⌘+r')}`}</div>${ask
+      ? `<div class="sb">${summary()}</div><div class="seg" role="group" aria-label="${w('area')}">${areas.map(([area, word]) =>
+        `<button data-a="area" data-v="${area}" aria-pressed="${app.settings.area === area}">${w(word)}</button>`).join('')
+      }</div><div class="iki">${cancelButton()}${startButton()}</div>`
+      : `<div class="tg">${TOGGLES.map(([name, sign, word, key]) =>
+        `<button class="tb" data-a="switch" data-v="${name}" ${keyed(key)} aria-pressed="${app.settings[name]}"><span>${icon(sign)}</span>${w(word)}${hint(key)}</button>`).join('')
+      }</div>`}`);
+}
+
+const waiting = (finishing: boolean) =>
+  card(finishing ? `<div class="busy" role="status"><i class="spin"></i>${w('finishing')}</div>` : `<div class="busy"><i class="spin"></i></div>`);
+
+function recordingBar() {
+  const paused = phase() === 'paused';
+  return `<div class="bar gl${paused ? ' dr2' : ''}" data-glass>${eyeButton('stop', w('endScreen'), 'live')}
+    <div class="tm"><span data-t>${clock(seconds())}</span> ${hint('⌘+r')}</div>
+    <button class="ib" data-a="pause" ${keyed('⌘+p')} aria-label="${paused ? w('resume') : w('pause')}" style="color:var(--ink)">${icon(paused ? 'play' : 'pause')}${hint('⌘+p')}</button>${
+    TOGGLES.map(([name, sign, word, key]) =>
+      `<button class="ib" data-a="switch" data-v="${name}" ${keyed(key)} aria-pressed="${app.settings[name]}" aria-label="${w(word)}">${icon(sign, !app.settings[name])}${hint(key)}</button>`).join('')
+  }</div>`;
+}
+
+const microphoneName = () => escape(app.microphone?.name ?? w('noMicrophone'));
+
+function voicePage() {
+  const ask = asking('voice'), speaking = live('voice'), working = busy('voice') && !speaking;
+  if (!app.voice) {
+    if (working) return waiting(false);
+    return card(`${eyeButton(ask ? 'confirm' : 'ask', ask ? w('start') : w('recordVoice'), ask ? 'ask' : 'calm')}
+      <div class="cp">${ask ? w('startVoice') : `${w('recordVoice')} ${hint('⌘+r')}`}</div>${ask
+        ? `<div class="sb">${microphoneName()}</div><div class="iki">${cancelButton()}${startButton()}</div>`
+        : `<div class="lv" aria-hidden="true" style="margin:auto auto 6px">${'<i style="height:3px"></i>'.repeat(14)}</div><div class="sb">${microphoneName()}</div>`}`);
+  }
+  const { bars, head, selection } = take, n = bars.length, atEnd = head >= n;
+  const place = 100 / Math.max(n, LEAST);
+  const title = speaking ? w(take.mode === 'end' ? 'recording' : take.mode === 'again' ? 'sayingAgain' : 'recordingOver')
+    : ask ? w(selection ? 'askAgain' : atEnd ? 'askContinue' : 'askOver')
+      : selection ? w('selected', decimal((selection[1] - selection[0]) / RATE))
+        : w(!n ? 'recordVoice' : atEnd ? 'goOn' : 'recordOver');
+  const below = speaking ? w('touchToStop') : ask ? (selection || !atEnd ? w('willReplace') : microphoneName())
+    : w(!n ? 'nothingLeft' : atEnd ? 'dragToSelect' : 'replacesAsYouSpeak');
+  const off = speaking || working || !n ? 'disabled' : '';
+  return `${nav(speaking || working)}<div class="p gl" data-glass><div class="uc">${ask ? cancelButton()
+    : `<button class="pl sd" data-a="listen" ${keyed(' ')} ${off}>${take.playing ? w('quiet') : w('listen')} ${hint(' ')}</button>`}
+    ${eyeButton(speaking ? 'stop' : ask ? 'confirm' : 'ask', speaking ? w('stop') : title, speaking ? 'live' : ask ? 'ask' : 'calm')}
+    ${ask ? startButton() : `<button class="pl d sd" data-a="done" ${keyed('Enter')} ${off}>${w('done')} ${hint('Enter')}</button>`}</div>
+    <div class="cp">${title}${ask || selection || speaking ? '' : ` ${hint('⌘+r')}`}</div>
+    <div class="ara">${selection && phase() === 'idle'
+      ? `<div class="pop gl" style="left:${Math.min(59, Math.max(41, (selection[0] + selection[1]) / 2 * place))}%"><button data-a="ask" ${keyed('⌘+r')}>${icon('microphone')}${w('sayAgain')} ${hint('⌘+r')}</button><button class="rd" data-a="cut" ${keyed('Backspace')}>${icon('trash')}${w('throwAway')} ${hint('Backspace')}</button></div>`
+      : `<div class="sb">${below}</div>`}</div>
+    <div class="wv">${wave()}</div>
+    <div class="ln">${app.voice.canUndo && take.message && !speaking
+      ? `<span role="status">${take.message}</span><button data-a="undo" ${keyed('⌘+z')}>${w('undo')} ${hint('⌘+z')}</button>`
+      : `<span>${clock(head / RATE)}</span>${app.voice.canUndo && !speaking ? `<button data-a="undo" ${keyed('⌘+z')}>${w('undo')} ${hint('⌘+z')}</button>` : ''}<span>${clock(n / RATE)}</span>`}</div></div>`;
+}
+
+function wave() {
+  const { bars, head, selection, fresh } = take, n = Math.max(bars.length, LEAST);
+  const step = 310 / n, shown = Math.min(n, 78), out: string[] = [];
+  for (let j = 0; j < shown; j++) {
+    const i = Math.floor(j * n / shown);
+    if (i >= bars.length) break;
+    // The loudest of the bars that share this place, so that nothing disappears.
+    const value = Math.min(1, Math.max(.05, ...bars.slice(i, Math.floor((j + 1) * n / shown) || i + 1)) ** .6);
+    const chosen = selection && i >= selection[0] && i < selection[1], changed = fresh && i >= fresh[0] && i < fresh[1];
+    out.push(`<rect x="${(j * 310 / shown + 1).toFixed(1)}" y="${(48 - value * 36).toFixed(1)}" width="2.3" height="${(value * 72).toFixed(1)}" rx="1.15" fill="${chosen ? 'var(--shu)' : changed ? 'var(--mavi)' : 'var(--ink)'}" opacity="${chosen || changed || i < head || selection ? 1 : .3}"/>`);
+  }
+  const x = Math.min(308, head * step);
+  return `<svg viewBox="0 0 310 96" preserveAspectRatio="none" role="img" aria-label="${w('waveform', decimal(bars.length / RATE))}">${selection
+    ? `<rect x="${selection[0] * step}" width="${(selection[1] - selection[0]) * step}" height="96" rx="6" fill="var(--shu)" opacity=".14"/>` : ''}${out.join('')}${selection
+    ? `<path d="M${selection[0] * step + 1} 8V88M${selection[1] * step - 1} 8V88" stroke="var(--shu)" stroke-width="2.5" stroke-linecap="round"/>`
+    : `<path d="M${x + 1} 6V90" stroke="var(--shu)" stroke-width="2" stroke-linecap="round"/><circle cx="${x + 1}" cy="7" r="4.5" fill="var(--shu)"/>`}</svg>`;
+}
+
+const thumbs = new Map<string, string>();
+const soundThumb = `<svg class="th" viewBox="0 0 64 42" aria-hidden="true"><path fill="#1238b0" d="M0 0H64V42H0z"/>${
+  [8, 18, 26, 14, 22, 30, 12, 20, 9].map((h, i) => `<rect x="${9 + i * 5.3}" y="${21 - h / 2}" width="2.6" height="${h}" rx="1.3" fill="#fff"/>`).join('')}</svg>`;
+
+function thumb(entry: Entry) {
+  if (entry.media === 'sound') return soundThumb;
+  const known = thumbs.get(entry.path);
+  if (known) return `<img class="th" src="${known}" alt="">`;
+  if (known === undefined) {
+    thumbs.set(entry.path, '');
+    void thumbnail(entry.path).then(url => {
+      if (!url) return;
+      thumbs.set(entry.path, url);
+      if (tab === 'library') render();
+    });
+  }
+  return `<span class="th">${icon(entry.media === 'picture' ? 'picture' : 'screen')}</span>`;
+}
+
+const libraryPage = () => card(`${list.length ? `<div class="li" data-scroll>${list.map(e => {
+  const name = escape(e.name), path = escape(e.path);
+  const about = e.media === 'picture' ? `${e.width} × ${e.height}` : clock(e.seconds);
+  return `<div class="it"><button data-a="open" data-v="${path}">${thumb(e)}<span><b>${name}</b><small>${about}, ${size(e.bytes)}</small></span></button><button class="ib" data-a="copy" data-v="${path}" aria-label="${name}: ${lower(w('copy'))}">${icon('copy')}</button><button class="ib" data-a="remove" data-v="${path}" aria-label="${name}: ${lower(w('remove'))}">${icon('trash')}</button></div>`;
+}).join('')}</div>` : `<div class="sb" style="margin:auto">${w('empty')}</div>`}<button class="dr" data-a="choose">${w('openOther')}</button>`);
+
+function storyPage(step: number) {
+  const titles = ['story1', 'story2', 'story3', 'story4'] as const;
+  const texts = ['story1Text', 'story2Text', 'story3Text', 'story4Text'] as const;
+  return `<div class="story gl" data-glass><h2>${w(titles[step])}</h2><p>${w(texts[step])}</p><div class="pr">${step < 3
+    ? `<button class="pl" data-a="story" data-v="3">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
+    : `<button class="pl" data-a="hang" data-v="left">${w('toLeft')}</button>${app.notch ? `<button class="pl d" data-a="hang" data-v="notch">${w('toNotch')}</button>` : ''}<button class="pl${app.notch ? '' : ' d'}" data-a="hang" data-v="right">${w('toRight')}</button>`}</div>
+    <div class="dt" aria-hidden="true">${titles.map((_, i) => `<i class="${i === step ? 'a' : ''}"></i>`).join('')}</div>${step ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
+}
+
+// Drawing
+
+function render() {
+  // A screen recording has the whole panel, whichever tab was open.
+  if (busy('screen')) tab = 'screen';
+  if (busy('voice')) tab = 'voice';
+  const content = story !== null ? storyPage(story) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage }[tab]()}</div>`;
+  draw(page, content + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
+  page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
+  measure();
+}
+
+let told = '';
+/** Tells the app how large the page is and where it wants glass. */
+function measure() {
+  const panes: Pane[] = [...page.querySelectorAll<HTMLElement>('[data-glass]')].map(e => {
+    const r = e.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height, radius: Math.min(parseFloat(getComputedStyle(e).borderRadius) || 0, r.height / 2) };
+  });
+  const { width, height } = page.getBoundingClientRect();
+  const next = JSON.stringify([width, height, panes]);
+  if (next === told) return;
+  told = next;
+  void call('layout', { width, height, panes });
+}
+
+const seconds = () => phase() === 'recording' ? (performance.now() - started) / 1000 : app.seconds;
+
+/** The clock runs only while something is recorded. */
+let ticking = 0;
+function tick() {
+  clearInterval(ticking);
+  if (!live('screen') || phase() === 'paused') return;
+  ticking = setInterval(() => {
+    const label = page.querySelector('[data-t]');
+    if (label) label.textContent = clock(seconds());
+  }, 500);
+}
+
+async function refresh() {
+  const next = await call<Snapshot>('snapshot');
+  if (!next) return;
+  const was = app;
+  app = next;
+  speak(app.tongue);
+  started = performance.now() - app.seconds * 1000;
+  if (!was) story = app.settings.storySeen ? null : 0;
+  if (app.waiting === 'record') setTimeout(record);
+  syncTake(was);
+  tick();
+  meter();
+  render();
+}
+
+function syncTake(was?: Snapshot) {
+  const wasLive = was?.phase.kind === 'voice' && was.phase.name === 'recording';
+  if (live('voice')) {
+    if (!wasLive) begin();
+    return;
+  }
+  const bars = app.voice?.bars ?? [];
+  if (wasLive || was?.phase.name === 'finishing') {
+    if (take.fresh && take.mode !== 'end') {
+      const said = decimal((take.fresh[1] - take.fresh[0]) / RATE);
+      take.message = w(take.mode === 'again' ? 'putInstead' : 'recordedOver', said);
+    } else take.fresh = null;
+  }
+  const changed = bars.length !== take.bars.length;
+  take.bars = bars;
+  if (!was) take.head = bars.length;
+  take.head = Math.min(take.head, bars.length);
+  if (changed && take.selection && take.selection[1] > bars.length) take.selection = null;
+  if (!app.voice) Object.assign(take, { bars: [], head: 0, selection: null, fresh: null, message: '' });
+}
+
+/** Speaking starts: from here on the bars come one by one. */
+function begin() {
+  const { selection, bars } = take;
+  take.message = '';
+  if (selection) {
+    take.mode = 'again';
+    take.bars = [...bars.slice(0, selection[0]), ...bars.slice(selection[1])];
+    take.head = selection[0];
+    take.selection = null;
+  } else take.mode = take.head < bars.length ? 'over' : 'end';
+  take.fresh = [take.head, take.head];
+}
+
+let metering = false;
+function meter() {
+  const wanted = tab === 'voice' && !app.voice && phase() !== 'starting' && !live('voice') && story === null;
+  if (wanted === metering) return;
+  metering = wanted;
+  void call('meter', { on: wanted });
+}
+
+const SHAPE = [5, 8, 12, 9, 15, 11, 17, 17, 11, 15, 9, 12, 8, 5];
+function level(value: number) {
+  const loud = Math.min(1, Math.max(0, 1 + Math.log10(Math.max(value, 1e-4)) / 2.2));
+  page.querySelectorAll<HTMLElement>('.lv i').forEach((bar, i) => { bar.style.height = `${Math.max(3, SHAPE[i] * loud * 1.05)}px`; });
+}
+
+// Listening
+
+let playTimer = 0;
+function hush(tell = true) {
+  if (!take.playing) return;
+  clearInterval(playTimer);
+  take.playing = 0;
+  if (tell) void call('listen', { from: null });
+}
+
+async function listenFrom() {
+  if (take.playing) { hush(); return render(); }
+  if (take.head >= take.bars.length) take.head = 0;
+  take.selection = null;
+  const from = take.head;
+  take.playing = 1;
+  await call('listen', { from });
+  const begun = performance.now();
+  playTimer = setInterval(() => {
+    take.head = from + Math.floor((performance.now() - begun) / 1000 * RATE);
+    if (take.head >= take.bars.length) { take.head = take.bars.length; hush(); }
+    render();
+  }, 1000 / RATE);
+  render();
+}
+
+// Selecting in the waveform
+
+function select(event: PointerEvent) {
+  if (event.button !== 0 || !app.voice) return;
+  event.preventDefault();
+  if (live('voice')) return void call('stop');
+  if (asking('voice')) void call('cancel');
+  hush();
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect(), n = Math.max(take.bars.length, LEAST);
+  const bar = (e: PointerEvent) => Math.min(take.bars.length, Math.max(0, Math.round((e.clientX - box.left) / box.width * n)));
+  const from = bar(event);
+  Object.assign(take, { head: from, selection: null, fresh: null, message: '' });
+  sound('tik');
+  const show = () => { const old = page.querySelector('.wv svg'); if (old) old.outerHTML = wave(); };
+  const move = (e: PointerEvent) => {
+    const to = bar(e);
+    take.selection = Math.abs(to - from) > 2 ? [Math.min(from, to), Math.max(from, to)] : null;
+    show();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (take.selection) { take.head = take.selection[0]; sound('sec'); }
+    render();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  show();
+}
+
+// Actions
+
+let asked = 0;
+const kindNow = (): Kind => tab === 'voice' ? 'voice' : 'screen';
+
+function record() {
+  if (tab === 'library') { tab = 'screen'; render(); }
+  page.querySelector<HTMLElement>('.eye')?.click();
+}
+
+const actions: Record<string, (value: string) => unknown> = {
+  tab(value) {
+    if (value === tab) return;
+    hush();
+    if (phase() === 'confirming') void call('cancel');
+    tab = value as Tab;
+    sound('sec');
+    if (tab === 'library') void loadLibrary();
+    meter();
+    render();
+  },
+  ask() { hush(); asked = performance.now(); return call('ask', { kind: kindNow() }); },
+  confirm() {
+    // The second half of a double-click is not an answer.
+    if (performance.now() - asked < 350) return;
+    return call('confirm', { head: take.head, selection: kindNow() === 'voice' ? take.selection : null });
+  },
+  cancel: () => call('cancel'),
+  stop: () => call('stop'),
+  pause: () => call(phase() === 'paused' ? 'resume' : 'pause'),
+  switch(value) {
+    const name = value as (typeof TOGGLES)[number][0], next = !app.settings[name];
+    sound(next ? 'sec' : 'tik');
+    return call('switch', { name, on: next });
+  },
+  area(value) {
+    sound('sec');
+    if (value !== 'display') say(w(value === 'window' ? 'windowHint' : 'regionHint'));
+    return call('set', { key: 'area', value });
+  },
+  listen: () => void listenFrom(),
+  done() { hush(); return call('finish_voice'); },
+  cut() {
+    const chosen = take.selection;
+    if (!chosen) return;
+    Object.assign(take, { selection: null, head: chosen[0], fresh: null, message: w('thrownAway', decimal((chosen[1] - chosen[0]) / RATE)) });
+    return call('cut', { from: chosen[0], to: chosen[1] });
+  },
+  undo() { hush(); Object.assign(take, { selection: null, fresh: null, message: '' }); return call('undo'); },
+  open: path => call('open', { path }),
+  copy: path => call('copy', { path }),
+  remove: path => call('remove', { path }),
+  choose: () => call('choose'),
+  settings: () => call('settings'),
+  coffee() { sound('sec'); say(w('coffeeSoon')); },
+  link: name => call('link', { name }),
+  story(value) { story = +value; sound('tik'); render(); },
+  async hang(value) {
+    story = null;
+    await call('end_story', { place: value as Place });
+    await refresh();
+  },
+};
+
+page.addEventListener('click', event => {
+  const button = (event.target as Element).closest<HTMLButtonElement>('[data-a]');
+  if (button && !button.disabled) void actions[button.dataset.a!](button.dataset.v ?? '');
+});
+
+addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || (event.repeat && event.key.length > 1) || ownsKey(event)) return;
+  if (event.metaKey && event.key.toLowerCase() === 'q') return void call('quit');
+  if (press(page, event.key, event.metaKey)) return event.preventDefault();
+  if (event.metaKey && event.key.toLowerCase() === 'a' && tab === 'voice' && take.bars.length && phase() === 'idle') {
+    hush();
+    Object.assign(take, { selection: [0, take.bars.length], head: 0 });
+    sound('sec');
+    render();
+  }
+  if (event.key !== 'Tab') event.preventDefault();
+});
+
+function say(text: string) {
+  note = text;
+  clearTimeout(noteTimer);
+  // Long sentences stay longer.
+  noteTimer = setTimeout(() => { note = ''; render(); }, 3500 + text.length * 40);
+  render();
+}
+
+async function loadLibrary() {
+  list = await call<Entry[]>('library') ?? [];
+  render();
+}
+
+export async function start() {
+  on('changed', () => void refresh());
+  on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); });
+  on('library', () => { if (tab === 'library') void loadLibrary(); });
+  on('record', record);
+  on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
+  on('story', () => { story = 0; render(); });
+  on('level', level);
+  on('key', key => press(page, key, true));
+  on('notice', ({ name, detail }) => {
+    if (name === 'news') say(escape(detail));
+    else if (isWord(name)) say(escape(w(name, detail)));
+  });
+  on('bar', value => {
+    if (!live('voice') || !take.fresh) return;
+    if (take.mode === 'again') take.bars.splice(take.head, 0, value);
+    else take.bars[take.head] = value;
+    take.fresh[1] = ++take.head;
+    render();
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  await refresh();
+}
+

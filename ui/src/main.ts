@@ -1,0 +1,10 @@
+import './style.css';
+
+const view = new URLSearchParams(location.search).get('view') ?? 'panel';
+document.body.dataset.view = view;
+// The browser's own menu has nothing to offer here.
+addEventListener('contextmenu', event => event.preventDefault());
+
+if (view === 'settings') void import('./settings').then(page => page.start());
+else if (view === 'player') void import('./player').then(page => page.start());
+else void import('./panel').then(page => page.start());

@@ -1,0 +1,132 @@
+//! Drives a development build from outside, to try the real app without a person at
+//! the mouse. It is not part of a release build.
+//!
+//! `BONCUK_TRIAL` names a folder. Lines written to its file `in` are run, and the
+//! answers are added to `out`. Settings and recordings stay in that folder too.
+//! `scripts/trial.sh` is the other end.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use boncuk_mac::view::flip;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_foundation::{NSPoint, NSProcessInfo};
+use tauri::Manager;
+
+use crate::app::App;
+use crate::stage::ask_stage;
+
+pub fn folder() -> Option<PathBuf> {
+    std::env::var_os("BONCUK_TRIAL").map(PathBuf::from)
+}
+
+pub fn start(app: &Arc<App>) {
+    let Some(folder) = folder() else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_millis(50));
+            let taken = folder.join("taken");
+            if std::fs::rename(folder.join("in"), &taken).is_err() {
+                continue;
+            }
+            for line in std::fs::read_to_string(&taken).unwrap_or_default().lines() {
+                let answer = run(&app, line).unwrap_or_else(|| "?".into());
+                add(&folder.join("out"), &answer);
+            }
+        }
+    });
+}
+
+fn add(path: &Path, line: &str) {
+    if let Ok(mut file) = std::fs::File::options().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+fn run(app: &Arc<App>, line: &str) -> Option<String> {
+    let (name, rest) = line.split_once(' ').unwrap_or((line, ""));
+    match name {
+        "toggle" => app.toggle_panel(),
+        "record" => app.record_from_anywhere(),
+        "wait" => std::thread::sleep(Duration::from_millis(rest.parse().ok()?)),
+        "drop" => app.open_player(rest.into()),
+        // js <window> <expression>
+        "js" => {
+            let (label, code) = rest.split_once(' ')?;
+            let (tx, rx) = mpsc::channel();
+            let sent = app.handle.get_webview_window(label)?.eval_with_callback(code, move |value| {
+                let _ = tx.send(value);
+            });
+            sent.ok()?;
+            return rx.recv_timeout(Duration::from_secs(5)).ok();
+        }
+        // mouse down|drag|up <x> <y>, in points from the top left of the main display
+        "mouse" => {
+            let mut words = rest.split(' ');
+            let kind = match words.next()? {
+                "down" => NSEventType::LeftMouseDown,
+                "drag" => NSEventType::LeftMouseDragged,
+                "up" => NSEventType::LeftMouseUp,
+                _ => return None,
+            };
+            let (x, y): (f64, f64) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+            return ask_stage(&app.handle, move |stage| mouse(stage.main_thread(), kind, x, y));
+        }
+        "windows" => return ask_stage(&app.handle, |stage| windows(stage.main_thread())),
+        _ => return None,
+    }
+    Some("ok".into())
+}
+
+fn windows(mtm: objc2::MainThreadMarker) -> String {
+    let app = NSApplication::sharedApplication(mtm);
+    let front = app.isActive();
+    let all = app.windows();
+    let list = all.iter().filter(|w| w.isVisible()).map(|w| {
+        let f = w.frame();
+        let top = flip(mtm, f);
+        let (x, y) = (top.origin.x, top.origin.y);
+        format!(
+            "{} [{x:.0} {y:.0} {:.0}x{:.0}] level {} key {}",
+            w.class().name().to_string_lossy(),
+            f.size.width,
+            f.size.height,
+            w.level(),
+            w.isKeyWindow()
+        )
+    });
+    format!("active {front}; {}", list.collect::<Vec<_>>().join("; "))
+}
+
+/// Sends the event to the window that a real mouse would reach.
+fn mouse(mtm: objc2::MainThreadMarker, kind: NSEventType, x: f64, y: f64) -> String {
+    thread_local!(static HELD: std::cell::Cell<isize> = const { std::cell::Cell::new(0) });
+    let app = NSApplication::sharedApplication(mtm);
+    let one = flip(mtm, objc2_foundation::NSRect::new(NSPoint::new(x, y), objc2_foundation::NSSize::new(0.0, 0.0)));
+    let point = one.origin;
+    if kind == NSEventType::LeftMouseDown {
+        HELD.set(objc2_app_kit::NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(point, 0, mtm));
+    }
+    let Some(window) = app.windowWithWindowNumber(HELD.get()) else { return "another app is there".into() };
+    let place = window.convertPointFromScreen(point);
+    let time = NSProcessInfo::processInfo().systemUptime();
+    let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        kind,
+        place,
+        NSEventModifierFlags::empty(),
+        time,
+        window.windowNumber(),
+        None,
+        0,
+        1,
+        1.0,
+    );
+    if let Some(event) = event {
+        app.postEvent_atStart(&event, false);
+    }
+    window.class().name().to_string_lossy().into_owned()
+}

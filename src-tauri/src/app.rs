@@ -1,0 +1,978 @@
+//! What happens when: the phases, the recordings and everything the pages see.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use boncuk_core::audio::Polish;
+use boncuk_core::library::free_path;
+use boncuk_core::phase::{Action, Kind, Phase};
+use boncuk_core::settings::{Area, Language, Settings};
+use boncuk_core::words::Tongue;
+use boncuk_mac::capture::{Options, Recording, Target};
+use boncuk_mac::microphone::{self, Device, Microphone};
+use boncuk_mac::overlay::Which;
+use boncuk_mac::picker::{Picker, window_frame};
+use boncuk_mac::playback::Playback;
+use boncuk_mac::shrink::Plan;
+use boncuk_mac::system::{self, Permission};
+use boncuk_mac::voice::Voice;
+use boncuk_mac::{media, session};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::plugin::TauriPlugin;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+use crate::library::{self, Library};
+use crate::stage::{Stage, ask_stage, on_stage};
+use crate::voice::{Desk, Speaking};
+
+/// Below this a recording is stopped while there is still room to finish it.
+const DISK_STOP: u64 = 1_000_000_000;
+const DISK_WARN: u64 = 5_000_000_000;
+const DAY: u64 = 24 * 3600;
+const NEWS: &str = "https://raw.githubusercontent.com/ramazandogna/boncuk/main/announcements.json";
+
+pub struct App {
+    pub handle: AppHandle,
+    pub library: Library,
+    data: PathBuf,
+    movies: PathBuf,
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    settings: Settings,
+    phase: Phase,
+    recording: Option<Recording>,
+    session: PathBuf,
+    voice: Desk,
+    speaking: Option<Speaking>,
+    meter: Option<Microphone>,
+    playback: Option<Playback>,
+    /// A picture was chosen this session or before.
+    has_picture: bool,
+    /// What the panel should do as soon as its page is ready.
+    waiting: Option<&'static str>,
+    disk_warned: bool,
+    open_files: HashMap<String, PathBuf>,
+    plans: HashMap<PathBuf, Plan>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    settings: Settings,
+    tongue: &'static str,
+    phase: Phase,
+    seconds: f64,
+    voice: Option<VoiceView>,
+    microphone: Option<Device>,
+    fast_display: bool,
+    notch: bool,
+    captions: bool,
+    version: &'static str,
+    waiting: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VoiceView {
+    bars: Vec<f32>,
+    can_undo: bool,
+}
+
+pub fn tongue(settings: &Settings) -> Tongue {
+    match settings.language {
+        Language::Tr => Tongue::Tr,
+        Language::En => Tongue::En,
+        Language::System => {
+            if system::language().starts_with("tr") {
+                Tongue::Tr
+            } else {
+                Tongue::En
+            }
+        }
+    }
+}
+
+/// Where settings and unfinished work live, and where finished recordings go.
+fn folders(handle: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    #[cfg(debug_assertions)]
+    if let Some(folder) = crate::trial::folder() {
+        return Ok((folder.join("data"), folder.join("movies")));
+    }
+    let data = handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let movies = handle.path().video_dir().map_err(|e| e.to_string())?;
+    Ok((data, movies.join("Boncuk")))
+}
+
+pub fn shortcuts() -> TauriPlugin<Wry> {
+    tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|handle, shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let app = App::of(handle);
+            let opens = app.lock().settings.open_shortcut.parse::<Shortcut>().is_ok_and(|s| s == *shortcut);
+            if opens { app.toggle_panel() } else { app.record_from_anywhere() }
+        })
+        .build()
+}
+
+impl App {
+    pub fn of(handle: &AppHandle) -> Arc<Self> {
+        handle.state::<Arc<Self>>().inner().clone()
+    }
+
+    pub fn start(tauri: &mut tauri::App) -> Result<(), String> {
+        tauri.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        let handle = tauri.handle().clone();
+        let (data, movies) = folders(&handle)?;
+        let settings = Settings::load(&data.join("settings.json"));
+        let voice = Desk::open(&data.join("voice"));
+        let app = Arc::new(Self {
+            handle: handle.clone(),
+            library: Library::default(),
+            movies,
+            inner: Mutex::new(Inner {
+                settings: settings.clone(),
+                phase: Phase::Idle,
+                recording: None,
+                session: PathBuf::new(),
+                voice,
+                speaking: None,
+                meter: None,
+                playback: None,
+                has_picture: false,
+                waiting: None,
+                disk_warned: false,
+                open_files: HashMap::new(),
+                plans: HashMap::new(),
+            }),
+            data,
+        });
+        tauri.manage(app.clone());
+        Stage::build(&handle, &settings)?;
+        if let Err(e) = app.register_shortcuts() {
+            app.notice("shortcutTaken", e);
+        }
+        std::thread::spawn({
+            let app = app.clone();
+            move || {
+                app.recover();
+                app.daily();
+            }
+        });
+        #[cfg(debug_assertions)]
+        crate::trial::start(&app);
+        if !settings.story_seen {
+            app.toggle_panel();
+        }
+        Ok(())
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        // A panic in one thread must not take the recording down with it.
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.lock().settings.clone()
+    }
+
+    pub fn movies(&self) -> &Path {
+        &self.movies
+    }
+
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
+    // What the pages see
+
+    pub fn snapshot(&self) -> Snapshot {
+        let desk = ask_stage(&self.handle, |s| s.desk());
+        let mut inner = self.lock();
+        let microphone = microphone::current(inner.settings.microphone.as_deref());
+        Snapshot {
+            tongue: if tongue(&inner.settings) == Tongue::Tr { "tr" } else { "en" },
+            settings: inner.settings.clone(),
+            phase: inner.phase,
+            seconds: inner.recording.as_ref().map_or(0.0, Recording::length),
+            voice: (inner.voice.exists() || inner.speaking.is_some())
+                .then(|| VoiceView { bars: inner.voice.waveform(), can_undo: inner.voice.can_undo() }),
+            microphone,
+            fast_display: desk.is_some_and(|d| d.refresh >= 120),
+            notch: desk.is_some_and(|d| d.notch),
+            captions: boncuk_mac::captions::available(),
+            version: env!("CARGO_PKG_VERSION"),
+            waiting: inner.waiting.take(),
+        }
+    }
+
+    /// Tells every page that something changed. They ask for the snapshot.
+    fn changed(&self) {
+        let _ = self.handle.emit("changed", ());
+    }
+
+    pub fn notice(&self, name: &str, detail: impl Into<String>) {
+        let detail = detail.into();
+        if !detail.is_empty() {
+            eprintln!("{name}: {detail}");
+        }
+        let _ = self.handle.emit("notice", json!({ "name": name, "detail": detail }));
+    }
+
+    fn library_changed(&self) {
+        let _ = self.handle.emit("library", ());
+    }
+
+    pub fn sound(&self, name: &'static str, volume: f32) {
+        let inner = self.lock();
+        // No interface sound while something is recorded.
+        if inner.phase.is_busy() {
+            return;
+        }
+        let sounds = inner.settings.sounds;
+        drop(inner);
+        on_stage(&self.handle, move |stage| {
+            stage.play(name, volume, sounds);
+        });
+    }
+
+    fn sound_now(&self, name: &'static str) -> Duration {
+        let sounds = self.lock().settings.sounds;
+        ask_stage(&self.handle, move |stage| stage.play(name, 1.0, sounds)).unwrap_or_default()
+    }
+
+    // Settings
+
+    /// Saves a value that came from a window and needs no answer.
+    pub fn remember(&self, key: &str, value: Value) {
+        if let Err(e) = self.set(key, value) {
+            eprintln!("{key} was not saved: {e}");
+        }
+    }
+
+    pub fn set(&self, key: &str, value: Value) -> Result<(), String> {
+        let mut inner = self.lock();
+        let old = inner.settings.clone();
+        let next = old.with(key, value)?;
+        if next == old {
+            return Ok(());
+        }
+        next.save(&self.data.join("settings.json")).map_err(|e| e.to_string())?;
+        inner.settings = next.clone();
+        drop(inner);
+        let applied = match key {
+            "openAtLogin" => system::open_at_login(next.open_at_login),
+            "openShortcut" | "recordShortcut" => self.register_shortcuts(),
+            _ => Ok(()),
+        };
+        if let Err(e) = applied {
+            // The old value worked. It goes back to the disk too.
+            if let Err(e) = old.save(&self.data.join("settings.json")) {
+                eprintln!("{key} was not put back: {e}");
+            }
+            self.lock().settings = old;
+            if key.ends_with("Shortcut") {
+                let _ = self.register_shortcuts();
+            }
+            self.changed();
+            return Err(e);
+        }
+        if key == "keepHours" {
+            library::throw_away_old(&self.movies, next.keep_hours);
+            self.library_changed();
+        }
+        on_stage(&self.handle, move |stage| stage.apply(&next));
+        self.changed();
+        Ok(())
+    }
+
+    fn register_shortcuts(&self) -> Result<(), String> {
+        let settings = self.settings();
+        let keys = self.handle.global_shortcut();
+        let _ = keys.unregister_all();
+        for text in [&settings.open_shortcut, &settings.record_shortcut] {
+            let shortcut: Shortcut = text.parse().map_err(|_| "this shortcut cannot be used")?;
+            keys.register(shortcut).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    // The panel
+
+    pub fn toggle_panel(self: &Arc<Self>) {
+        let app = self.clone();
+        on_stage(&self.handle, move |stage| {
+            let open = stage.is_open();
+            app.sound(if open { "kapa" } else { "ac" }, 1.0);
+            if open {
+                stage.close_panel();
+                app.panel_closed();
+            } else {
+                stage.open_panel();
+                app.panel_opened();
+            }
+        });
+    }
+
+    fn panel_opened(self: &Arc<Self>) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            app.show_overlays();
+            app.daily();
+        });
+    }
+
+    fn panel_closed(self: &Arc<Self>) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            app.set_meter(false);
+            {
+                let mut inner = app.lock();
+                inner.playback = None;
+                if let Some(next) = matches!(inner.phase, Phase::Confirming(_)).then(|| inner.phase.next(Action::Cancel)) {
+                    inner.phase = next.unwrap_or_default();
+                }
+            }
+            app.show_overlays();
+            app.changed();
+        });
+    }
+
+    /// Camera and picture are on the screen while the panel is open or a recording
+    /// needs them. The camera light is off at all other times.
+    pub fn show_overlays(self: &Arc<Self>) {
+        let (settings, phase, load) = {
+            let inner = self.lock();
+            (inner.settings.clone(), inner.phase, !inner.has_picture)
+        };
+        let live = matches!(phase, Phase::Starting(Kind::Screen) | Phase::Recording(Kind::Screen) | Phase::Paused(Kind::Screen));
+        let camera = settings.use_camera && Permission::Camera.granted();
+        let picture = settings.picture.clone().map(PathBuf::from).filter(|p| p.exists());
+        let result = ask_stage(&self.handle, move |stage| {
+            if load && let Some(picture) = &picture {
+                let _ = stage.overlays.set_picture(picture);
+            }
+            let here = live || stage.is_open();
+            stage.overlays.set_editable(!live && phase == Phase::Idle);
+            let camera = stage.overlays.show(Which::Camera, here && camera);
+            let has = stage.overlays.has_picture();
+            let picture = stage.overlays.show(Which::Picture, here && settings.use_picture && has);
+            (has, camera.and(picture), stage.overlays.windows())
+        });
+        let Some((has, shown, windows)) = result else { return };
+        let mut inner = self.lock();
+        inner.has_picture = has;
+        let kept = match &inner.recording {
+            Some(recording) => recording.set_windows(&windows),
+            None => Ok(()),
+        };
+        drop(inner);
+        if let Err(e) = shown.and(kept) {
+            self.notice("failed", e);
+        }
+    }
+
+    pub fn switch(self: &Arc<Self>, name: &str, on: bool) -> Result<(), String> {
+        match name {
+            "useCamera" if on && !Permission::Camera.ask() => {
+                Permission::Camera.open_settings();
+                self.notice("needCamera", "");
+                return Ok(());
+            }
+            "usePicture" if on && !self.lock().has_picture && self.settings().picture.is_none() => {
+                return if self.choose_picture() { self.switch(name, true) } else { Ok(()) };
+            }
+            _ => {}
+        }
+        self.set(name, on.into())?;
+        let mut inner = self.lock();
+        if let Some(recording) = &mut inner.recording {
+            match name {
+                "useMicrophone" => recording.set_microphone(on)?,
+                "useMacSound" => recording.set_mac_sound(on),
+                _ => {}
+            }
+        }
+        drop(inner);
+        self.show_overlays();
+        Ok(())
+    }
+
+    pub fn choose_picture(self: &Arc<Self>) -> bool {
+        let Some(Some(path)) = ask_stage(&self.handle, |stage| stage.choose_file(true)) else { return false };
+        let chosen = path.clone();
+        match ask_stage(&self.handle, move |stage| stage.overlays.set_picture(&chosen)) {
+            Some(Ok(())) => {
+                self.lock().has_picture = true;
+                self.remember("picture", json!(path));
+                true
+            }
+            _ => {
+                self.notice("badPicture", "");
+                false
+            }
+        }
+    }
+
+    // Phases
+
+    /// Moves the state machine. `false` when the action makes no sense now.
+    fn step(&self, action: Action) -> bool {
+        let mut inner = self.lock();
+        let Some(next) = inner.phase.next(action) else { return false };
+        inner.phase = next;
+        drop(inner);
+        on_stage(&self.handle, move |stage| {
+            stage.bead.set_live(next.is_live());
+            stage.overlays.set_editable(next == Phase::Idle);
+        });
+        self.changed();
+        true
+    }
+
+    pub fn ask(&self, kind: Kind) {
+        if self.step(Action::Ask(kind)) {
+            self.lock().playback = None;
+            self.sound("sec", 1.0);
+        }
+    }
+
+    pub fn cancel(&self) {
+        if self.step(Action::Cancel) {
+            self.sound("tik", 1.0);
+        }
+    }
+
+    pub fn record_from_anywhere(self: &Arc<Self>) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            if app.lock().phase.is_live() {
+                return app.stop();
+            }
+            let was_open = ask_stage(&app.handle, |stage| {
+                let open = stage.is_open();
+                if !open {
+                    stage.open_panel();
+                }
+                open
+            });
+            if was_open == Some(false) {
+                app.lock().waiting = Some("record");
+                app.panel_opened();
+            }
+            let _ = app.handle.emit("record", ());
+        });
+    }
+
+    /// Return was pressed. For voice, `head` is where to record and `selection` what
+    /// to say again, both in bars of the waveform.
+    pub fn confirm(self: &Arc<Self>, head: u64, selection: Option<(u64, u64)>) {
+        let Phase::Confirming(kind) = self.lock().phase else { return };
+        if !self.step(Action::Confirm) {
+            return;
+        }
+        let result = match kind {
+            Kind::Screen => self.start_screen(),
+            Kind::Voice => self.start_voice(head, selection),
+        };
+        match result {
+            Ok(true) => {}
+            Ok(false) => {
+                self.step(Action::Cancel);
+                self.show_overlays();
+            }
+            Err(e) => {
+                self.step(Action::Cancel);
+                self.show_overlays();
+                self.notice("failed", e);
+            }
+        }
+    }
+
+    fn need(&self, permission: Permission, notice: &str) -> bool {
+        if permission.ask() {
+            return true;
+        }
+        permission.open_settings();
+        self.notice(notice, "");
+        false
+    }
+
+    // Screen
+
+    fn start_screen(self: &Arc<Self>) -> Result<bool, String> {
+        let settings = self.settings();
+        if !self.need(Permission::Screen, "needScreen") {
+            return Ok(false);
+        }
+        if settings.use_microphone && !self.need(Permission::Microphone, "needMicrophone") {
+            return Ok(false);
+        }
+        if system::free_space(&self.data).is_some_and(|free| free < DISK_WARN) {
+            self.notice("diskFull", "");
+            return Ok(false);
+        }
+        let area = self.area();
+        let target = if area == Area::Display {
+            ask_stage(&self.handle, |stage| Target::Display(stage.desk().id))
+        } else {
+            self.pick(area == Area::Region)
+        };
+        let Some(target) = target else { return Ok(false) };
+        self.show_overlays();
+        let desk = ask_stage(&self.handle, |stage| (stage.desk(), stage.overlays.windows()));
+        let (desk, windows) = desk.ok_or("no display")?;
+
+        // The microphone opens only after the sound has ended.
+        std::thread::sleep(self.sound_now("basla"));
+        let session = self.data.join("recordings").join(format!("{}", library::now()));
+        let options = Options {
+            target,
+            // 120 on a slower display would only write every frame twice.
+            frame_rate: settings.frame_rate.min(if desk.refresh >= 120 { 120 } else { 60 }),
+            quality: settings.quality,
+            show_cursor: settings.show_cursor,
+            microphone: settings.microphone.clone(),
+            use_microphone: settings.use_microphone,
+            use_mac_sound: settings.use_mac_sound,
+        };
+        let app = self.clone();
+        let on_error = move |error: String| {
+            app.notice("stopped", error);
+            // The capture queues wait for this call, so stopping needs another thread.
+            let app = app.clone();
+            std::thread::spawn(move || app.stop());
+        };
+        let recording = match Recording::start(&session, options, &windows, on_error) {
+            Ok(recording) => recording,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&session);
+                return Err(e);
+            }
+        };
+        {
+            let mut inner = self.lock();
+            inner.recording = Some(recording);
+            inner.session = session;
+            inner.disk_warned = false;
+        }
+        self.step(Action::Started);
+        let app = self.clone();
+        std::thread::spawn(move || app.watch());
+        Ok(true)
+    }
+
+    fn area(&self) -> Area {
+        self.lock().settings.area
+    }
+
+    fn pick(self: &Arc<Self>, region: bool) -> Option<Target> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let words = tongue(&self.settings());
+        on_stage(&self.handle, move |stage| {
+            stage.hide_panel(true);
+            let picker = Picker::open(stage.main_thread(), region, words, move |target| {
+                let _ = tx.send(target);
+            });
+            *stage.picker.borrow_mut() = Some(picker);
+        });
+        let target = rx.recv().ok().flatten();
+        on_stage(&self.handle, |stage| {
+            stage.picker.borrow_mut().take();
+            stage.hide_panel(false);
+        });
+        target
+    }
+
+    /// Once a second while recording: is there room, and has the window moved?
+    fn watch(self: &Arc<Self>) {
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let mut inner = self.lock();
+            let Some(recording) = &mut inner.recording else { return };
+            let mut gone = false;
+            if let Target::Window { id, .. } = recording.target() {
+                match window_frame(id) {
+                    Some(frame) => {
+                        if let Err(e) = recording.follow(frame) {
+                            eprintln!("the window could not be followed: {e}");
+                        }
+                    }
+                    None => gone = true,
+                }
+            }
+            let free = system::free_space(&self.data).unwrap_or(u64::MAX);
+            let warn = free < DISK_WARN && !std::mem::replace(&mut inner.disk_warned, free < DISK_WARN);
+            drop(inner);
+            if gone || free < DISK_STOP {
+                self.notice(if gone { "windowClosed" } else { "diskStopped" }, "");
+                return self.stop();
+            }
+            if warn {
+                self.notice("diskLow", "");
+            }
+        }
+    }
+
+    pub fn pause(&self) {
+        if let Some(recording) = &self.lock().recording {
+            recording.pause();
+        }
+        self.step(Action::Pause);
+    }
+
+    pub fn resume(&self) {
+        if let Some(recording) = &self.lock().recording {
+            recording.resume();
+        }
+        self.step(Action::Resume);
+    }
+
+    pub fn stop(self: &Arc<Self>) {
+        let (Phase::Recording(kind) | Phase::Paused(kind)) = self.lock().phase else { return };
+        // Only the first of two calls gets through.
+        if !self.step(Action::Stop) {
+            return;
+        }
+        match kind {
+            Kind::Screen => self.stop_screen(),
+            Kind::Voice => self.stop_voice(),
+        }
+    }
+
+    fn stop_screen(self: &Arc<Self>) {
+        let (recording, session) = {
+            let mut inner = self.lock();
+            (inner.recording.take(), inner.session.clone())
+        };
+        self.show_overlays();
+        if let Some(recording) = recording
+            && let Err(e) = recording.stop()
+        {
+            // What reached the disk can still be finished.
+            eprintln!("closing the recording: {e}");
+        }
+        let made = self.finish_session(&session);
+        self.step(Action::Finished);
+        self.show_overlays();
+        match made {
+            Ok(path) => self.finished(&path),
+            Err(e) => self.notice("notFinished", e),
+        }
+    }
+
+    fn polish(&self) -> Polish {
+        let s = self.settings();
+        Polish { noise: s.noise, loudness: s.loudness, soften_plosives: s.soften_plosives }
+    }
+
+    fn finish_session(&self, session: &Path) -> Result<PathBuf, String> {
+        let out = self.new_file(true, "mp4")?;
+        session::finish(session, self.polish(), &out)?;
+        system::mark(&out)?;
+        // The raw files are not deleted, so a mistake in here can be undone.
+        if let Err(e) = system::move_to_trash(session) {
+            eprintln!("the raw recording stays in {}: {e}", session.display());
+            let _ = std::fs::rename(session.join(session::PICTURE), session.join("kept.mov"));
+        }
+        Ok(out)
+    }
+
+    fn new_file(&self, screen: bool, extension: &str) -> Result<PathBuf, String> {
+        std::fs::create_dir_all(&self.movies).map_err(|e| e.to_string())?;
+        let words = tongue(&self.settings());
+        let what = if screen { words.screen_recording() } else { words.voice_recording() };
+        let [year, month, day, hour, minute] = system::local_time();
+        let name = format!("{what} {year}-{month:02}-{day:02} {hour:02}.{minute:02}");
+        Ok(free_path(&self.movies, &name, extension))
+    }
+
+    fn finished(&self, path: &Path) {
+        system::copy_file(path);
+        self.library_changed();
+        self.notice("copied", "");
+        self.sound("dur", 1.0);
+        std::thread::sleep(Duration::from_millis(250));
+        self.sound("bitti", 1.0);
+        let _ = self.handle.emit("finished", ());
+    }
+
+    /// Finishes recordings that were cut off by a crash or a power cut.
+    fn recover(self: &Arc<Self>) {
+        for session in session::unfinished(&self.data.join("recordings")) {
+            match self.finish_session(&session) {
+                Ok(_) => {
+                    self.library_changed();
+                    self.notice("recovered", "");
+                }
+                Err(e) => {
+                    eprintln!("{} could not be recovered: {e}", session.display());
+                }
+            }
+        }
+    }
+
+    // Voice
+
+    /// Listens to the level while the voice tab is open. Nothing is kept.
+    pub fn set_meter(&self, on: bool) {
+        let mut inner = self.lock();
+        if !on || inner.phase.is_busy() || inner.meter.is_some() || !Permission::Microphone.granted() {
+            if !on {
+                inner.meter = None;
+            }
+            return;
+        }
+        let handle = self.handle.clone();
+        let (mut peak, mut last) = (0.0f32, 0.0);
+        let device = inner.settings.microphone.clone();
+        let meter = Microphone::open(
+            device.as_deref(),
+            move |samples, _, time| {
+                peak = samples.iter().fold(peak, |p, s| p.max(s.abs()));
+                if time - last > 0.08 {
+                    let _ = handle.emit("level", peak);
+                    (peak, last) = (0.0, time);
+                }
+            },
+            |e| eprintln!("level: {e}"),
+        );
+        match meter {
+            Ok(meter) => inner.meter = Some(meter),
+            Err(e) => eprintln!("level: {e}"),
+        }
+    }
+
+    fn start_voice(self: &Arc<Self>, head: u64, selection: Option<(u64, u64)>) -> Result<bool, String> {
+        if !self.need(Permission::Microphone, "needMicrophone") {
+            return Ok(false);
+        }
+        self.set_meter(false);
+        std::thread::sleep(self.sound_now("basla"));
+        let mut inner = self.lock();
+        let (file, path) = inner.voice.new_file()?;
+        let (range, over) = match selection {
+            Some((from, to)) => (inner.voice.time_of(from.min(to))..inner.voice.time_of(from.max(to)), false),
+            None => {
+                let at = inner.voice.time_of(head);
+                (at..at, true)
+            }
+        };
+        let bars: Arc<Mutex<Vec<f32>>> = Arc::default();
+        let (kept, handle, app) = (bars.clone(), self.handle.clone(), self.clone());
+        let voice = Voice::start(
+            &path,
+            inner.settings.microphone.as_deref(),
+            move |bar| {
+                kept.lock().unwrap_or_else(|e| e.into_inner()).push(bar);
+                let _ = handle.emit("bar", bar);
+            },
+            move |e| {
+                app.notice("stopped", e);
+                let app = app.clone();
+                std::thread::spawn(move || app.stop());
+            },
+        );
+        let voice = match voice {
+            Ok(voice) => voice,
+            Err(e) => {
+                let _ = std::fs::remove_file(&path);
+                return Err(e);
+            }
+        };
+        inner.speaking = Some(Speaking { voice, file, bars, range, over });
+        drop(inner);
+        self.step(Action::Started);
+        Ok(true)
+    }
+
+    fn stop_voice(&self) {
+        let speaking = self.lock().speaking.take();
+        if let Some(Speaking { voice, file, bars, range, over }) = speaking {
+            match voice.stop() {
+                Ok(length) => {
+                    let bars = std::mem::take(&mut *bars.lock().unwrap_or_else(|e| e.into_inner()));
+                    let range = if over { range.start..range.start + length } else { range };
+                    self.lock().voice.add(file, length, bars, range);
+                }
+                Err(e) => self.notice("failed", e),
+            }
+        }
+        self.step(Action::Finished);
+        self.sound("dur", 1.0);
+    }
+
+    pub fn cut(&self, from: u64, to: u64) {
+        let mut inner = self.lock();
+        inner.playback = None;
+        let range = inner.voice.time_of(from)..inner.voice.time_of(to);
+        inner.voice.cut(range);
+        drop(inner);
+        self.sound("at", 1.0);
+        self.changed();
+    }
+
+    pub fn undo(&self) {
+        let mut inner = self.lock();
+        inner.playback = None;
+        inner.voice.undo();
+        drop(inner);
+        self.sound("sec", 1.0);
+        self.changed();
+    }
+
+    /// Plays the take from a bar, or stops.
+    pub fn listen(&self, from: Option<u64>) -> Result<(), String> {
+        let mut inner = self.lock();
+        inner.playback = None;
+        if let Some(from) = from {
+            let sound = inner.voice.preview()?;
+            inner.playback = Some(Playback::start(&sound, inner.voice.time_of(from) as f64 / 1e6)?);
+        }
+        Ok(())
+    }
+
+    /// Makes the finished sound file and clears the desk.
+    pub fn finish_voice(&self) -> Result<(), String> {
+        let polish = self.polish();
+        let out = self.new_file(false, "m4a")?;
+        let mut inner = self.lock();
+        inner.playback = None;
+        if inner.voice.length() == 0 || inner.phase != Phase::Idle {
+            return Err("nothing to finish".into());
+        }
+        let mix = inner.voice.render(polish, "finished.wav")?;
+        let draft = mix.with_extension("m4a");
+        let _ = std::fs::remove_file(&draft);
+        media::join(None, Some(&mix), &draft)?;
+        media::move_file(&draft, &out)?;
+        system::mark(&out)?;
+        let folder = inner.voice.folder().to_path_buf();
+        system::move_to_trash(&folder)?;
+        inner.voice = Desk::open(&folder);
+        drop(inner);
+        self.changed();
+        self.finished(&out);
+        Ok(())
+    }
+
+    // Other windows
+
+    pub fn open_player(self: &Arc<Self>, path: PathBuf) {
+        let entry = match self.library.describe(&path) {
+            Ok(entry) => entry,
+            Err(e) => return self.notice("cannotOpen", e),
+        };
+        if self.handle.asset_protocol_scope().allow_file(&path).is_err() {
+            return self.notice("cannotOpen", "");
+        }
+        self.sound("ac", 1.0);
+        self.lock().open_files.insert("player".into(), path);
+        if let Some(window) = self.handle.get_webview_window("player") {
+            let _ = window.emit("open", &entry);
+            let _ = window.set_focus();
+            return;
+        }
+        self.make_window("player", &entry.name, 760.0, 560.0, true);
+    }
+
+    pub fn player_file(&self) -> Option<PathBuf> {
+        self.lock().open_files.get("player").cloned()
+    }
+
+    pub fn plan_of(&self, path: &Path) -> Option<Plan> {
+        self.lock().plans.get(path).cloned()
+    }
+
+    pub fn keep_plan(&self, path: PathBuf, plan: Plan) {
+        self.lock().plans.insert(path, plan);
+    }
+
+    pub fn open_settings(self: &Arc<Self>) {
+        self.sound("ac", 1.0);
+        if let Some(window) = self.handle.get_webview_window("settings") {
+            let _ = window.set_focus();
+            return;
+        }
+        self.make_window("settings", "Boncuk", 700.0, 480.0, false);
+    }
+
+    fn make_window(self: &Arc<Self>, name: &'static str, title: &str, width: f64, height: f64, resizable: bool) {
+        let made = WebviewWindowBuilder::new(&self.handle, name, WebviewUrl::App(format!("index.html?view={name}").into()))
+            .title(title)
+            .inner_size(width, height)
+            .min_inner_size(width.min(520.0), height.min(400.0))
+            .resizable(resizable)
+            .decorations(false)
+            .transparent(true)
+            .shadow(true)
+            .center()
+            .focused(true)
+            .build();
+        match made {
+            Ok(window) => {
+                let _ = window.set_focus();
+            }
+            Err(e) => self.notice("failed", e.to_string()),
+        }
+    }
+
+    pub fn finish_story(self: &Arc<Self>) {
+        let _ = ask_stage(&self.handle, |stage| stage.set_story(false));
+        self.remember("storySeen", true.into());
+    }
+
+    pub fn show_story(self: &Arc<Self>) {
+        let _ = ask_stage(&self.handle, |stage| {
+            stage.set_story(true);
+            stage.open_panel();
+        });
+        let _ = self.handle.emit_to("panel", "story", ());
+    }
+
+    // Once a day
+
+    /// Old recordings and announcements. Runs when Boncuk starts and when the panel
+    /// is opened, so that nothing has to wake up in between.
+    fn daily(&self) {
+        let settings = self.settings();
+        library::throw_away_old(&self.movies, settings.keep_hours);
+        if library::now().saturating_sub(settings.last_check) < DAY {
+            return;
+        }
+        self.remember("lastCheck", library::now().into());
+        if !settings.announcements {
+            return;
+        }
+        let Some(news) = system::fetch(NEWS) else { return };
+        let Ok(Value::Array(news)) = serde_json::from_slice::<Value>(&news) else { return };
+        let Some(newest) = news.first() else { return };
+        let id = newest["id"].as_str().unwrap_or_default();
+        let text = newest[if tongue(&settings) == Tongue::Tr { "tr" } else { "en" }].as_str().unwrap_or_default();
+        if !id.is_empty() && id != settings.last_announcement && !text.is_empty() {
+            self.remember("lastAnnouncement", id.into());
+            self.notice("news", text);
+        }
+    }
+
+    /// The app is quitting. A recording is closed, and finished at the next start.
+    pub fn close(&self) {
+        let recording = self.lock().recording.take();
+        if let Some(recording) = recording
+            && let Err(e) = recording.stop()
+        {
+            eprintln!("closing the recording: {e}");
+        }
+        let speaking = self.lock().speaking.take();
+        if let Some(speaking) = speaking {
+            let _ = speaking.voice.stop();
+        }
+    }
+}

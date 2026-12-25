@@ -1,0 +1,329 @@
+//! What the pages can ask for. All of these run away from the main thread.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use boncuk_core::phase::Kind;
+use boncuk_core::settings::{CaptionLanguage, write_atomically};
+use boncuk_mac::captions::{self, Line};
+use boncuk_mac::host::Pane;
+use boncuk_mac::microphone::{self, Device};
+use boncuk_mac::shrink::{Level, Plan};
+use boncuk_mac::{media, picture, system};
+use serde_json::{Map, Value};
+use tauri::ipc::{Invoke, Response};
+use tauri::{Emitter, State};
+
+use crate::app::{App, Snapshot, tongue};
+use crate::library::Entry;
+use crate::stage::{ask_stage, on_stage};
+
+type Shared<'a> = State<'a, Arc<App>>;
+type Answer<T = ()> = Result<T, String>;
+
+pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        snapshot,
+        layout,
+        set,
+        switch,
+        ask,
+        cancel,
+        confirm,
+        pause,
+        resume,
+        stop,
+        meter,
+        cut,
+        undo,
+        listen,
+        finish_voice,
+        sound,
+        microphones,
+        library,
+        thumbnail,
+        open,
+        choose,
+        copy,
+        remove,
+        reveal,
+        settings,
+        player_file,
+        waveform,
+        plan,
+        shrink,
+        write_captions,
+        position,
+        set_position,
+        link,
+        story,
+        end_story,
+        quit
+    ]
+}
+
+#[tauri::command(async)]
+fn snapshot(app: Shared) -> Snapshot {
+    app.snapshot()
+}
+
+#[tauri::command(async)]
+fn layout(app: Shared, width: f64, height: f64, panes: Vec<Pane>) {
+    on_stage(&app.handle, move |stage| stage.layout(width, height, panes));
+}
+
+#[tauri::command(async)]
+fn set(app: Shared, key: String, value: Value) -> Answer {
+    app.set(&key, value)
+}
+
+#[tauri::command(async)]
+fn switch(app: Shared, name: String, on: bool) -> Answer {
+    app.switch(&name, on)
+}
+
+#[tauri::command(async)]
+fn ask(app: Shared, kind: Kind) {
+    app.ask(kind);
+}
+
+#[tauri::command(async)]
+fn cancel(app: Shared) {
+    app.cancel();
+}
+
+#[tauri::command(async)]
+fn confirm(app: Shared, head: u64, selection: Option<(u64, u64)>) {
+    app.confirm(head, selection);
+}
+
+#[tauri::command(async)]
+fn pause(app: Shared) {
+    app.pause();
+}
+
+#[tauri::command(async)]
+fn resume(app: Shared) {
+    app.resume();
+}
+
+#[tauri::command(async)]
+fn stop(app: Shared) {
+    app.stop();
+}
+
+#[tauri::command(async)]
+fn meter(app: Shared, on: bool) {
+    app.set_meter(on);
+}
+
+#[tauri::command(async)]
+fn cut(app: Shared, from: u64, to: u64) {
+    app.cut(from, to);
+}
+
+#[tauri::command(async)]
+fn undo(app: Shared) {
+    app.undo();
+}
+
+#[tauri::command(async)]
+fn listen(app: Shared, from: Option<u64>) -> Answer {
+    app.listen(from)
+}
+
+#[tauri::command(async)]
+fn finish_voice(app: Shared) -> Answer {
+    app.finish_voice()
+}
+
+#[tauri::command(async)]
+fn sound(app: Shared, name: String) {
+    let known = ["ac", "kapa", "tik", "sec", "at", "bitti"];
+    if let Some(name) = known.into_iter().find(|k| *k == name) {
+        app.sound(name, 1.0);
+    }
+}
+
+#[tauri::command(async)]
+fn microphones() -> Vec<Device> {
+    microphone::devices()
+}
+
+#[tauri::command(async)]
+fn library(app: Shared) -> Vec<Entry> {
+    app.library.list(app.movies())
+}
+
+#[tauri::command(async)]
+fn thumbnail(path: PathBuf) -> Answer<Response> {
+    picture::thumbnail(&path).map(Response::new)
+}
+
+#[tauri::command(async)]
+fn open(app: Shared, path: PathBuf) {
+    app.open_player(path);
+}
+
+#[tauri::command(async)]
+fn choose(app: Shared) {
+    if let Some(Some(path)) = ask_stage(&app.handle, |stage| stage.choose_file(false)) {
+        app.open_player(path);
+    }
+}
+
+#[tauri::command(async)]
+fn copy(app: Shared, path: PathBuf) {
+    if path.exists() && system::copy_file(&path) {
+        app.sound("bitti", 1.0);
+        app.notice("copied", "");
+    }
+}
+
+/// Only our own recordings can be thrown away from the list.
+#[tauri::command(async)]
+fn remove(app: Shared, path: PathBuf) -> Answer {
+    if !system::is_marked(&path) {
+        return Err("this file is not a recording of Boncuk".into());
+    }
+    system::move_to_trash(&path)?;
+    app.sound("at", 1.0);
+    app.notice("trashed", "");
+    let _ = app.handle.emit("library", ());
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn reveal(path: PathBuf) {
+    system::show_in_finder(&path);
+}
+
+#[tauri::command(async)]
+fn settings(app: Shared) {
+    app.open_settings();
+}
+
+#[tauri::command(async)]
+fn player_file(app: Shared) -> Answer<Entry> {
+    app.library.describe(&app.player_file().ok_or("no file is open")?)
+}
+
+#[tauri::command(async)]
+fn waveform(path: PathBuf, count: usize) -> Answer<Vec<f32>> {
+    media::waveform(&path, count.clamp(1, 2000))
+}
+
+#[tauri::command(async)]
+fn plan(app: Shared, path: PathBuf) -> Answer<Plan> {
+    if let Some(plan) = app.plan_of(&path) {
+        return Ok(plan);
+    }
+    let plan = Plan::make(&path)?;
+    app.keep_plan(path, plan.clone());
+    Ok(plan)
+}
+
+/// The smaller copy, or nothing when it would not be worth it.
+#[tauri::command(async)]
+fn shrink(app: Shared, path: PathBuf, level: Level) -> Answer<Option<Entry>> {
+    let plan = app.plan_of(&path).map_or_else(|| Plan::make(&path), Ok)?;
+    let name = format!("{}, {}", path.file_stem().unwrap_or_default().to_string_lossy(), tongue(&app.settings()).small());
+    let handle = app.handle.clone();
+    let made = plan.run(&path, level, app.movies(), &name, move |done| {
+        let _ = handle.emit("progress", done);
+    })?;
+    let Some(made) = made else { return Ok(None) };
+    system::mark(&made)?;
+    system::copy_file(&made);
+    app.sound("bitti", 1.0);
+    let _ = app.handle.emit("library", ());
+    app.library.describe(&made).map(Some)
+}
+
+#[tauri::command(async)]
+fn write_captions(app: Shared, path: PathBuf) -> Answer<Vec<Line>> {
+    let language = app.settings().caption_language;
+    let locale = match language {
+        CaptionLanguage::Tr => "tr_TR",
+        CaptionLanguage::En => "en_US",
+        CaptionLanguage::Ja => "ja_JP",
+    };
+    let bytes = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    let key = format!("{locale} {bytes} {}", path.display());
+    let saved = app.data().join("captions.json");
+    let mut known = read_map(&saved);
+    if let Some(lines) = known.get(&key).and_then(|v| serde_json::from_value(v.clone()).ok()) {
+        return Ok(lines);
+    }
+    let lines = captions::make(&path, locale)?;
+    if !lines.is_empty() {
+        known.insert(key, serde_json::to_value(&lines).map_err(|e| e.to_string())?);
+        save_map(&saved, &known);
+    }
+    Ok(lines)
+}
+
+fn read_map(path: &Path) -> Map<String, Value> {
+    std::fs::read(path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+}
+
+/// Leaves out what belongs to files that are gone.
+fn save_map(path: &Path, map: &Map<String, Value>) {
+    let exists = |key: &str| key.find('/').is_some_and(|i| Path::new(&key[i..]).exists());
+    let kept: Map<_, _> = map.iter().filter(|(k, _)| exists(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    if let Err(e) = serde_json::to_vec(&kept).map_err(Into::into).and_then(|d| write_atomically(path, &d)) {
+        eprintln!("{} was not saved: {e}", path.display());
+    }
+}
+
+/// Where the person stopped watching, in seconds.
+#[tauri::command(async)]
+fn position(app: Shared, path: PathBuf) -> f64 {
+    read_map(&app.data().join("positions.json")).get(&*path.to_string_lossy()).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+#[tauri::command(async)]
+fn set_position(app: Shared, path: PathBuf, seconds: f64) {
+    let file = app.data().join("positions.json");
+    let mut all = read_map(&file);
+    let key = path.to_string_lossy().into_owned();
+    if seconds > 0.0 {
+        all.insert(key, seconds.into())
+    } else {
+        all.remove(&key)
+    };
+    save_map(&file, &all);
+}
+
+/// Opens one of our own pages in the browser. Pages cannot open anything else.
+#[tauri::command(async)]
+fn link(name: String) {
+    match name.as_str() {
+        "author" => system::open_link("https://ramazandogna.com"),
+        "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
+        _ => {}
+    }
+}
+
+#[tauri::command(async)]
+fn story(app: Shared) {
+    app.show_story();
+}
+
+#[tauri::command(async)]
+fn end_story(app: Shared, place: Value) -> Answer {
+    app.set("place", place)?;
+    app.finish_story();
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn quit(app: Shared) {
+    app.handle.exit(0);
+}
+
+pub fn window_closed(window: &tauri::Window) {
+    if window.label() == "player" {
+        let _ = window.emit("library", ());
+    }
+}

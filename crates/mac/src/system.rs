@@ -163,3 +163,19 @@ pub fn play(_: MainThreadMarker, name: &'static str, data: &'static [u8], volume
 pub fn language() -> String {
     objc2_foundation::NSLocale::preferredLanguages().firstObject().map_or("en".into(), |l| l.to_string())
 }
+
+/// Reads a small public file. Sends nothing about the person or the Mac.
+pub fn fetch(link: &str) -> Option<Vec<u8>> {
+    let url = NSURL::URLWithString(&NSString::from_str(link))?;
+    NSData::dataWithContentsOfURL(&url).map(|d| d.to_vec())
+}
+
+/// Year, month, day, hour and minute on the wall clock.
+pub fn local_time() -> [i32; 5] {
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut at = std::mem::zeroed::<libc::tm>();
+        libc::localtime_r(&now, &mut at);
+        [at.tm_year + 1900, at.tm_mon + 1, at.tm_mday, at.tm_hour, at.tm_min]
+    }
+}

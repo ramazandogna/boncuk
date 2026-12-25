@@ -6,7 +6,7 @@ CLAUDE.md
 
 # Rust and Tauri (Cargo.lock is committed on purpose: this is an app)
 target/
-gen/schemas/
+/src-tauri/gen/
 
 # Web
 node_modules/
