@@ -12,7 +12,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - It moves when you pull it, and once in a long while a light breeze passes. The gaze and the breeze can be turned off. Otherwise nothing is drawn. **1.0**
 - Three sizes. The place and the size are always in sight on their own page in the settings. **1.0**
 - On the notch the cord is tied to a small lip, as if the notch held it. **1.0**
-- Stroke it quickly, to and fro, and it is happy: the eye grows wide and bright and the bead hops. Never while recording. **1.0**
+- It is happy when the pointer comes near: the eye grows wide and bright and the bead hops once. Never while recording. **1.0**
 - Its icon is always in the menu bar, white or black like the others there. A click opens the panel. **1.0**
 - A small button hides the bead. It shows as soon as the eye notices the pointer, and is easy to hit. The menu of the icon hangs the bead again. **1.0**
 - The right button opens a menu on the bead and on the icon: open, clipboard, settings, move, quit. Quitting finishes a recording first. **1.0**

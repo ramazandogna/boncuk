@@ -33,10 +33,10 @@ const CLOSE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 2
 const CLOSE_SIZE: f64 = 32.0;
 /// The small button shows itself when the pointer comes this near to the eye.
 const NEAR: f64 = 130.0;
-/// The eye of a bead that is stroked: wide, with light in it.
+/// The eye of a happy bead: wide, with light in it.
 const HAPPY: &str = r##"<circle cx="54.200" cy="57" r="21" fill="#58b8f0"/><circle cx="54.200" cy="57.500" r="14.500" fill="#070a14"/><circle cx="60" cy="51" r="5.200" fill="#fff"/><circle cx="48.500" cy="63.500" r="2.600" fill="#fff" fill-opacity=".9"/><circle cx="59.500" cy="65" r="1.300" fill="#fff" fill-opacity=".75"/>"##;
-/// So many turns of the pointer over the glass, within so many seconds, are a stroke.
-const STROKE: (usize, f64) = (4, 1.1);
+/// It is happy when the pointer comes this near.
+const GUEST: f64 = 84.0;
 /// How far it may be pulled past the length of the cord.
 const STRETCH: f64 = 110.0;
 
@@ -99,11 +99,9 @@ pub struct Bead {
     over: Cell<bool>,
     /// The pointer is near enough to show the small button.
     near: Cell<bool>,
-    /// Which way the pointer goes over the glass, and when it turned.
-    turns: RefCell<(f64, Vec<f64>)>,
-    /// Counts the times it was made happy. `None` when it is calm.
-    joy: Cell<Option<u32>>,
-    me: Weak<Self>,
+    happy: Cell<bool>,
+    /// A number is in the eye.
+    counting: Cell<bool>,
     /// The pointer went down on the small button.
     closing: Cell<bool>,
     /// The last place of the pointer and when, to know how fast it arrives.
@@ -126,7 +124,7 @@ struct Pull {
 impl Bead {
     pub fn new(mtm: MainThreadMarker, desk: Desk, hang: Hang, events: Events) -> Rc<Self> {
         let bead = Rc::new_cyclic(|me: &Weak<Self>| {
-            let (me, own) = (me.clone(), me.clone());
+            let me = me.clone();
             let view = TouchView::new(mtm, move |input| {
                 if let Some(bead) = me.upgrade() {
                     bead.input(input);
@@ -185,9 +183,8 @@ impl Bead {
                 gaze: Cell::default(),
                 over: Cell::default(),
                 near: Cell::default(),
-                turns: RefCell::default(),
-                joy: Cell::default(),
-                me: own,
+                happy: Cell::default(),
+                counting: Cell::default(),
                 closing: Cell::default(),
                 seen: Cell::default(),
                 live: Cell::default(),
@@ -212,12 +209,12 @@ impl Bead {
 
     /// Shows a number in the eye before a recording starts, or the pupil again.
     pub fn count(&self, number: Option<u32>) {
-        self.joy.set(None);
-        let drawing = match number {
-            Some(number) => number_eye(number),
-            None => only_eye(if self.live.get() { LIVE } else { CALM }),
-        };
-        at_once(|| set_image(&self.eye, &svg(&drawing), self.desk.get().scale * 1.5));
+        self.counting.set(number.is_some());
+        self.happy.set(false);
+        match number {
+            Some(number) => at_once(|| set_image(&self.eye, &svg(&number_eye(number)), self.desk.get().scale * 1.5)),
+            None => self.show_eye(),
+        }
         if number.is_some() && !reduce_motion() && self.shown.get() {
             // Every number gives the cord a little tug.
             self.swing.borrow_mut().vy += 90.0;
@@ -279,6 +276,7 @@ impl Bead {
             self.panel.orderFrontRegardless();
             if reduce_motion() { self.settle() } else { self.wake(true) }
         } else {
+            self.cheer(false);
             self.leave();
             self.settle();
             self.panel.orderOut(None);
@@ -308,9 +306,7 @@ impl Bead {
             gently(0.16, || self.close.setOpacity(if near { 1.0 } else { 0.0 }));
         }
         let over = far < 47.0 * size || self.on_close(at);
-        if over && !pulled && self.is_stroke(at.x - x, now) {
-            self.rejoice();
-        }
+        self.cheer(!pulled && far < GUEST * size.max(0.58) / 0.58);
         if over && self.pull.borrow().is_none() {
             // Again and again: the app in front sets its own cursor too.
             NSCursor::pointingHandCursor().set();
@@ -324,45 +320,28 @@ impl Bead {
         }
     }
 
-    /// The pointer goes to and fro over the glass, quickly.
-    fn is_stroke(&self, dx: f64, now: f64) -> bool {
-        let (way, turns) = &mut *self.turns.borrow_mut();
-        stroked(way, turns, dx, now)
-    }
-
-    /// It likes that: the eye grows wide and bright, and the bead hops. Never while
-    /// something is recorded, when only the red eye may speak.
-    fn rejoice(&self) {
-        if self.live.get() {
+    /// The pointer is a guest: the eye grows wide and bright, and the bead hops once. When
+    /// it goes, the eye is calm again. Never while something is recorded or counted, when
+    /// only the red eye may speak.
+    fn cheer(&self, happy: bool) {
+        let happy = happy && !self.live.get() && !self.counting.get();
+        if self.happy.replace(happy) == happy {
             return;
         }
-        let times = self.joy.get().unwrap_or(0) + 1;
-        if self.joy.replace(Some(times)).is_none() {
-            let header = CALM.find('>').map_or(0, |i| i + 1);
-            let eye = svg(&format!("{}{HAPPY}</svg>", &CALM[..header]));
-            at_once(|| set_image(&self.eye, &eye, self.desk.get().scale * 1.5));
-            crate::system::tap();
-            if !reduce_motion() {
-                let home = self.home.get();
-                let mut swing = self.swing.borrow_mut();
-                swing.goal = Hang { cord: home.cord + 2.0, size: home.size * 1.16, ..home };
-                swing.vy -= 170.0;
-                drop(swing);
-                self.wake(false);
-            }
+        self.show_eye();
+        self.place_eye();
+        if happy && !reduce_motion() {
+            self.swing.borrow_mut().vy -= 120.0;
+            self.wake(false);
         }
-        let me = self.me.clone();
-        after(Duration::from_millis(1300), move || {
-            // A later stroke has its own end, and a recording may have begun.
-            if let Some(bead) = me.upgrade().filter(|b| b.joy.get() == Some(times)) {
-                bead.count(None);
-                if bead.over.get() && !reduce_motion() {
-                    let home = bead.home.get();
-                    bead.swing.borrow_mut().goal = Hang { cord: home.cord + 2.0, size: home.size * 1.07, ..home };
-                    bead.wake(false);
-                }
-            }
-        });
+    }
+
+    fn show_eye(&self) {
+        let drawing = match (self.happy.get(), self.live.get()) {
+            (true, _) => happy_eye(),
+            (_, live) => only_eye(if live { LIVE } else { CALM }),
+        };
+        at_once(|| set_image(&self.eye, &svg(&drawing), self.desk.get().scale * 1.5));
     }
 
     /// The glass comes a little closer, the pupil widens, and it swings along with
@@ -401,7 +380,10 @@ impl Bead {
     }
 
     fn place_eye(&self) {
-        let (size, gaze) = (self.swing.borrow().now.size, self.gaze.get());
+        let size = self.swing.borrow().now.size;
+        // A wide iris has less room in the white.
+        let room = if self.happy.get() { 0.4 } else { 1.0 };
+        let gaze = (self.gaze.get().0 * room, self.gaze.get().1 * room);
         self.eye.setPosition(CGPoint::new((EYE.0 - BOX.0 + gaze.0) * size, (EYE.1 - BOX.1 + gaze.1) * size));
     }
 
@@ -641,18 +623,8 @@ fn lip(x: f64, k: f64) -> CFRetained<CGMutablePath> {
     path
 }
 
-/// Notes a move over the glass. True when it has turned often enough, quickly enough.
-fn stroked(way: &mut f64, turns: &mut Vec<f64>, dx: f64, now: f64) -> bool {
-    turns.retain(|then| now - then < STROKE.1);
-    // A hand that rests on the mouse trembles.
-    if dx.abs() < 1.5 || dx.signum() == *way {
-        return false;
-    }
-    if *way != 0.0 {
-        turns.push(now);
-    }
-    *way = dx.signum();
-    turns.len() >= STROKE.0
+fn happy_eye() -> String {
+    format!("{}{HAPPY}</svg>", &CALM[..CALM.find('>').map_or(0, |i| i + 1)])
 }
 
 /// The drawing without its iris and pupil, which move on their own.
@@ -953,18 +925,6 @@ mod tests {
     }
 
     #[test]
-    fn a_quick_stroke_makes_it_happy_and_a_slow_one_does_not() {
-        let stroke = |pause: f64| {
-            let (mut way, mut turns) = (0.0, Vec::new());
-            (0..8).any(|i| stroked(&mut way, &mut turns, if i % 2 == 0 { 9.0 } else { -9.0 }, i as f64 * pause))
-        };
-        assert!(stroke(0.12) && !stroke(0.5));
-        let (mut way, mut turns) = (0.0, Vec::new());
-        assert!(!(0..40).any(|i| stroked(&mut way, &mut turns, if i % 2 == 0 { 1.0 } else { -1.0 }, i as f64 * 0.02)));
-        svg(&format!("{}{HAPPY}</svg>", &CALM[..CALM.find('>').unwrap() + 1]));
-    }
-
-    #[test]
     fn the_eye_is_cut_out_of_both_drawings() {
         assert!(!without_eye().contains("class=\"ey\""));
         assert!(only_eye(LIVE).contains("#d1301f") && !only_eye(CALM).contains("#d1301f"));
@@ -972,6 +932,7 @@ mod tests {
             svg(&number_eye(number));
         }
         svg(CLOSE);
+        svg(&happy_eye());
     }
 
     #[test]
