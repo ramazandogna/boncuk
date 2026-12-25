@@ -1,6 +1,7 @@
 import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Section, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, type Eye, type Icon } from './icons';
+import { clipKey, clipsPage, focusSearch, loadClips, removeClip, resetClips, startClips, useClip } from './clips';
 import { complete, permits } from './permits';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
@@ -11,7 +12,7 @@ const BACK = 10 * RATE;
 /** A short take does not fill the whole width. */
 const LEAST = 72;
 
-type Tab = 'screen' | 'voice' | 'library';
+type Tab = 'screen' | 'voice' | 'library' | 'clipboard';
 type Mode = 'end' | 'over' | 'again';
 
 const page = document.getElementById('page')!;
@@ -59,13 +60,13 @@ const cancelButton = () => `<button class="pl" data-a="cancel" ${keyed('Escape')
 const startButton = () => `<button class="pl d" data-a="confirm" ${keyed('Enter')}>${w('start')} ${hint('Enter')}</button>`;
 
 const nav = (off = false) => `<div class="nv"${off ? ' inert style="opacity:.4"' : ''}><div class="sr gl" data-glass role="group">${
-  (['screen', 'voice', 'library'] as const).map((t, i) =>
+  (['screen', 'voice', 'library', 'clipboard'] as const).map((t, i) =>
     `<button data-a="tab" data-v="${t}" ${keyed(`⌘+${i + 1}`)} aria-pressed="${tab === t}">${w(t)}</button>`).join('')
 }</div><div class="sr one gl" data-glass><button data-a="settings" ${keyed('⌘+,')} aria-label="${w('settings')}">${icon('settings')}</button></div></div>`;
 
 /** The settings that belong to each tab. */
 const SETTINGS: Record<Tab, [section: Section, word: Word]> = {
-  screen: ['screenSettings', 'toScreenSettings'], voice: ['voiceSettings', 'toVoiceSettings'], library: ['general', 'toLibrarySettings'],
+  screen: ['screenSettings', 'toScreenSettings'], voice: ['voiceSettings', 'toVoiceSettings'], library: ['general', 'toLibrarySettings'], clipboard: ['clipboard', 'toClipboardSettings'],
 };
 
 const footer = () => phase() === 'confirming' ? '' :
@@ -223,9 +224,10 @@ function render() {
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
-  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage }[tab]()}</div>`;
+  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, clipboard: () => card(clipsPage(app.settings)) }[tab]()}</div>`;
   draw(page, content + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
+  if (tab === 'clipboard' && story === null) focusSearch();
   measure();
 }
 
@@ -268,6 +270,7 @@ async function refresh() {
     localStorage.removeItem('step');
   }
   if (app.waiting === 'record') setTimeout(record);
+  if (app.waiting === 'clipboard') setTimeout(showClips);
   syncTake(was);
   tick();
   meter();
@@ -388,8 +391,14 @@ let asked = 0;
 const kindNow = (): Kind => tab === 'voice' ? 'voice' : 'screen';
 
 function record() {
-  if (tab === 'library') { tab = 'screen'; render(); }
+  if (tab === 'library' || tab === 'clipboard') { tab = 'screen'; render(); }
   page.querySelector<HTMLElement>('.eye')?.click();
+}
+
+/** From the shortcut that works in every app. */
+function showClips() {
+  if (story !== null || phase() !== 'idle') return;
+  if (tab !== 'clipboard') actions.tab('clipboard');
 }
 
 const actions: Record<string, (value: string) => unknown> = {
@@ -400,6 +409,7 @@ const actions: Record<string, (value: string) => unknown> = {
     tab = value as Tab;
     sound('sec');
     if (tab === 'library') void loadLibrary();
+    if (tab === 'clipboard') { resetClips(); void loadClips(); }
     meter();
     render();
   },
@@ -452,6 +462,10 @@ const actions: Record<string, (value: string) => unknown> = {
   open: path => call('open', { path }),
   copy: path => call('copy', { path }),
   remove: path => call('remove', { path }),
+  query: () => {},
+  useClip: id => useClip(+id),
+  removeClip: id => removeClip(+id),
+  async clipsOn() { await call('set', { key: 'clipboard', value: true }); await loadClips(); },
   choose: () => call('choose'),
   settings: section => call('settings', { section: section || null }),
   coffee() { sound('sec'); say(w('coffeeSoon')); },
@@ -481,6 +495,7 @@ page.addEventListener('click', event => {
 });
 
 addEventListener('keydown', event => {
+  if (tab === 'clipboard' && story === null && app.settings.clipboard && clipKey(event)) return;
   if (event.altKey || event.ctrlKey || (event.repeat && event.key.length > 1) || ownsKey(event)) return;
   if (event.metaKey && event.key.toLowerCase() === 'q') return void call('quit');
   if (press(page, event.key, event.metaKey)) return event.preventDefault();
@@ -508,7 +523,10 @@ async function loadLibrary() {
 
 export async function start() {
   on('changed', () => void refresh());
-  on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); });
+  on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); if (tab === 'clipboard') { resetClips(); void loadClips(); } });
+  startClips(render);
+  on('clips', () => { if (tab === 'clipboard') void loadClips(); });
+  on('clipboard', showClips);
   on('library', () => { if (tab === 'library') void loadLibrary(); });
   on('record', record);
   on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });

@@ -24,6 +24,9 @@ export interface Settings {
   showCursor: boolean;
   countdown: number;
   keys: Keys;
+  clipboard: boolean;
+  clipLimit: number;
+  clipboardShortcut: string;
   microphone: string | null;
   noise: 'off' | 'light' | 'medium' | 'strong' | 'veryStrong';
   loudness: 'youtube' | 'narration' | 'untouched';
@@ -50,7 +53,10 @@ export type Grant = 'granted' | 'unasked' | 'denied';
 export type Keys = Record<'record' | 'pause' | 'back' | 'listen' | 'undo' | 'microphone' | 'macSound' | 'camera' | 'picture', string>;
 
 /** The pages of the settings. */
-export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
+export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'clipboard' | 'shortcuts' | 'about';
+
+export type Clip = { id: number; path: string | null } & (
+  { kind: 'text'; text: string } | { kind: 'picture'; width: number; height: number } | { kind: 'files'; paths: string[] });
 
 export interface Device { id: string; name: string }
 
@@ -97,6 +103,8 @@ interface Events {
   /** The bar where speaking goes on. */
   head: number;
   section: Section;
+  clips: null;
+  clipboard: null;
   level: number;
   progress: number;
   key: string;
@@ -120,7 +128,7 @@ export async function call<T = void>(name: string, values?: Record<string, unkno
 /** The same, for callers that show the problem themselves. */
 export const attempt = <T>(name: string, values?: Record<string, unknown>) => invoke<T>(name, values);
 
-export const thumbnail = async (path: string) => {
-  const bytes = await call<ArrayBuffer>('thumbnail', { path });
+export const thumbnail = async (path: string, longest = 192) => {
+  const bytes = await call<ArrayBuffer>('thumbnail', { path, longest });
   return bytes ? URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })) : undefined;
 };

@@ -105,6 +105,12 @@ pub struct Settings {
     pub open_shortcut: String,
     pub record_shortcut: String,
     pub keys: Keys,
+
+    /// Keeps what is copied. Off until the person wants it.
+    pub clipboard: bool,
+    pub clip_limit: u32,
+    pub clipboard_shortcut: String,
+
     pub story_seen: bool,
     pub permissions_seen: bool,
 
@@ -215,6 +221,9 @@ impl Default for Settings {
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
             keys: Keys::default(),
+            clipboard: false,
+            clip_limit: 50,
+            clipboard_shortcut: "ctrl+alt+KeyV".into(),
             story_seen: false,
             permissions_seen: false,
             use_microphone: true,
@@ -259,6 +268,7 @@ impl Settings {
         let next: Self = serde_json::from_value(all.into()).map_err(|e| e.to_string())?;
         if ![30, 60, 120].contains(&next.frame_rate)
             || ![0, 3, 5].contains(&next.countdown)
+            || ![25, 50, 100, 200].contains(&next.clip_limit)
             || !(0.5..=2.0).contains(&next.start_speed)
         {
             return Err(format!("{key} is out of range"));

@@ -80,10 +80,10 @@ pub fn brightness(image: &CGImage) -> (Vec<u8>, usize, usize) {
     (bytes, width, height)
 }
 
-/// A small JPEG of a video or a picture.
-pub fn thumbnail(path: &Path) -> Result<Vec<u8>> {
+/// A small JPEG of a video or a picture. `longest` is for the longer side of a picture.
+pub fn thumbnail(path: &Path, longest: u32) -> Result<Vec<u8>> {
     let image = match Media::of(path) {
-        Some(Media::Picture) => load(path, Some(192))?,
+        Some(Media::Picture) => load(path, Some(longest))?,
         Some(Media::Video) => frame(path)?,
         _ => return Err("this file has no picture".into()),
     };

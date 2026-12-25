@@ -1,6 +1,7 @@
 //! What Boncuk does, without any platform code.
 
 pub mod audio;
+pub mod clips;
 pub mod library;
 pub mod phase;
 pub mod placement;

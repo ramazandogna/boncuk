@@ -6,17 +6,17 @@ import { permits } from './permits';
 import { speak, speedName, w, type Word } from './words';
 
 const SECTIONS: [Section, Icon][] = [
-  ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['shortcuts', 'keyboard'], ['about', 'info'],
+  ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['clipboard', 'clipboard'], ['shortcuts', 'keyboard'], ['about', 'info'],
 ];
 
 const page = document.getElementById('page')!;
 let app: Snapshot;
 let devices: Device[] = [];
 let section: Section = 'general';
-type Anywhere = 'openShortcut' | 'recordShortcut';
+type Anywhere = 'openShortcut' | 'recordShortcut' | 'clipboardShortcut';
 /** A key that can be changed: one that works in every app, or one of the panel. */
 type Slot = Anywhere | keyof Keys;
-const ANYWHERE: [Anywhere, Word][] = [['openShortcut', 'keysOpen'], ['recordShortcut', 'keysAnywhere']];
+const ANYWHERE: [Anywhere, Word][] = [['openShortcut', 'keysOpen'], ['recordShortcut', 'keysAnywhere'], ['clipboardShortcut', 'keysClipboard']];
 const PANEL: [keyof Keys, Word][] = [
   ['record', 'keysRecord'], ['pause', 'keysPause'], ['back', 'keysBack'], ['listen', 'keysListen'], ['undo', 'undo'],
   ['microphone', 'microphone'], ['macSound', 'macSound'], ['camera', 'camera'], ['picture', 'picture'],
@@ -49,6 +49,12 @@ const countdown = () => pick('countdown', w('countdown'), [[0, w('countdownOff')
 /** `ctrl+alt+KeyB` as people know it: ⌃⌥B. */
 const keysName = (keys: string) => keys.split('+').map(k => ({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')).join('');
 
+/** A key that can be changed. */
+const line = (slot: Slot, word: Word, keys: string) =>
+   `<div class="st short"><span>${w(word)}</span><button class="keys" data-a="listen" data-v="${slot}" aria-label="${w(word)}: ${w('change')}">${listening === slot ? w('pressKeys') : keys}</button></div>`;
+
+const warning = () => problem ? `<small class="warn" role="alert">${problem}</small>` : '';
+
 const pages: Record<Section, () => string> = {
   general: () => choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
@@ -69,10 +75,13 @@ const pages: Record<Section, () => string> = {
   player: () => toggle('digitSeek', w('digits'), w('digitsNote'))
     + choose('startSpeed', w('startSpeed'), [.5, 1, 1.25, 1.5, 2].map((s): Choice => [s, speedName(s)]))
     + (app.captions ? choose('captionLanguage', w('captionLanguage'), named([['tr', 'turkish'], ['en', 'english'], ['ja', 'japanese']]), w('captionNote')) : ''),
+  clipboard: () => toggle('clipboard', w('clipsKeep'), w('clipsText'))
+    + pick('clipLimit', w('clipLimit'), [25, 50, 100, 200].map((n): Choice => [n, `${n}`]), w('clipLimitNote'))
+    + line('clipboardShortcut', 'keysClipboard', keysName(app.settings.clipboardShortcut)) + warning()
+    + `<div class="st"><span>${w('clipsClear')}<small>${w('clipsClearNote')}</small></span><button class="pl" data-a="clear">${w('throwAway')}</button></div>`,
   shortcuts: () => {
-    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', '␣  ⌃⌘F  ⌘C']];
-    const line = (slot: Slot, word: Word, keys: string) => `<div class="st short"><span>${w(word)}</span><button class="keys" data-a="listen" data-v="${slot}" aria-label="${w(word)}: ${w('change')}">${listening === slot ? w('pressKeys') : keys}</button></div>`;
-    return `<small>${w('keysNote')}</small>${problem ? `<small class="warn" role="alert">${problem}</small>` : ''}`
+    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', '␣  ⌃⌘F  ⌘C']];
+    return `<small>${w('keysNote')}</small>${warning()}`
       + ANYWHERE.map(([key, word]) => line(key, word, keysName(app.settings[key]))).join('')
       + `<h4>${w('keysPanel')}</h4>` + PANEL.map(([key, word]) => line(key, word, hint(app.settings.keys[key]))).join('')
       + `<div class="st short"><span></span><button class="pl" data-a="usual">${w('keysUsual')}</button></div>`
@@ -109,6 +118,7 @@ page.addEventListener('click', event => {
   else if (a === 'pick') void set(key, JSON.parse(v));
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
+  else if (a === 'clear') void call('remove_clips', { id: null });
   else if (a === 'usual') void set('keys', {});
   else if (a === 'permit') void call('permit', { name: v }).then(refresh);
   else if (a === 'link') void call('link', { name: v });

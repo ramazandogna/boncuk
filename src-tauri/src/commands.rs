@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Invoke, Response};
 use tauri::{Emitter, State};
 
-use crate::app::{App, Section, Snapshot, tongue};
+use crate::app::{App, ClipList, Section, Snapshot, tongue};
 use crate::library::Entry;
 use crate::stage::{ask_stage, on_stage};
 
@@ -52,6 +52,9 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         reveal,
         settings,
         section,
+        clips,
+        use_clip,
+        remove_clips,
         player_file,
         waveform,
         plan,
@@ -172,8 +175,8 @@ fn library(app: Shared) -> Vec<Entry> {
 }
 
 #[tauri::command(async)]
-fn thumbnail(path: PathBuf) -> Answer<Response> {
-    picture::thumbnail(&path).map(Response::new)
+fn thumbnail(path: PathBuf, longest: Option<u32>) -> Answer<Response> {
+    picture::thumbnail(&path, longest.unwrap_or(192)).map(Response::new)
 }
 
 #[tauri::command(async)]
@@ -217,6 +220,21 @@ fn reveal(path: PathBuf) {
 #[tauri::command(async)]
 fn settings(app: Shared, section: Option<Section>) {
     app.open_settings(section);
+}
+
+#[tauri::command(async)]
+fn clips(app: Shared) -> ClipList {
+    app.list_clips()
+}
+
+#[tauri::command(async)]
+fn use_clip(app: Shared, id: u64) -> Answer {
+    app.use_clip(id)
+}
+
+#[tauri::command(async)]
+fn remove_clips(app: Shared, id: Option<u64>) -> Answer {
+    app.remove_clips(id)
 }
 
 #[tauri::command(async)]

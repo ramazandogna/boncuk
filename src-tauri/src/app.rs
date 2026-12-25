@@ -2,17 +2,19 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use boncuk_core::audio::Polish;
+use boncuk_core::clips::{Clip, Clips, What};
 use boncuk_core::library::free_path;
 use boncuk_core::phase::{Action, Kind, Phase};
 use boncuk_core::settings::{Area, Language, Settings};
 use boncuk_core::take::SECOND;
 use boncuk_core::words::Tongue;
 use boncuk_mac::capture::{Options, Recording, Target};
+use boncuk_mac::clipboard;
 use boncuk_mac::microphone::{self, Device, Microphone};
 use boncuk_mac::overlay::Which;
 use boncuk_mac::picker::{Picker, window_frame};
@@ -48,6 +50,9 @@ pub struct App {
     inner: Mutex<Inner>,
     /// macOS is asking for a permission. Its window is not ours.
     asking: AtomicBool,
+    clips: Mutex<Clips>,
+    /// The count of the clipboard after Boncuk itself wrote to it.
+    own_copy: AtomicIsize,
 }
 
 struct Inner {
@@ -68,8 +73,24 @@ struct Inner {
     /// Where the settings window opens.
     section: Option<Section>,
     disk_warned: bool,
+    watches_clipboard: bool,
     open_files: HashMap<String, PathBuf>,
     plans: HashMap<PathBuf, Plan>,
+}
+
+#[derive(Serialize)]
+pub struct ClipList {
+    clips: Vec<ClipLine>,
+    /// macOS keeps the clipboard from Boncuk.
+    denied: bool,
+}
+
+#[derive(Serialize)]
+struct ClipLine {
+    id: u64,
+    #[serde(flatten)]
+    what: What,
+    path: Option<PathBuf>,
 }
 
 /// A page of the settings that a tab of the panel leads to.
@@ -145,8 +166,15 @@ pub fn shortcuts() -> TauriPlugin<Wry> {
                 return;
             }
             let app = App::of(handle);
-            let opens = app.lock().settings.open_shortcut.parse::<Shortcut>().is_ok_and(|s| s == *shortcut);
-            if opens { app.toggle_panel() } else { app.record_from_anywhere() }
+            let settings = app.settings();
+            let is = |keys: &str| keys.parse::<Shortcut>().is_ok_and(|s| s == *shortcut);
+            if is(&settings.open_shortcut) {
+                app.toggle_panel()
+            } else if is(&settings.clipboard_shortcut) {
+                app.open_clipboard()
+            } else {
+                app.record_from_anywhere()
+            }
         })
         .build()
 }
@@ -180,17 +208,21 @@ impl App {
                 waiting: None,
                 section: None,
                 disk_warned: false,
+                watches_clipboard: false,
                 open_files: HashMap::new(),
                 plans: HashMap::new(),
             }),
+            clips: Mutex::new(Clips::open(&data.join("clipboard"))),
             data,
             asking: AtomicBool::new(false),
+            own_copy: AtomicIsize::new(-1),
         });
         tauri.manage(app.clone());
         Stage::build(&handle, &settings)?;
         if let Err(e) = app.register_shortcuts() {
             app.notice("shortcutTaken", e);
         }
+        app.watch_clipboard();
         std::thread::spawn({
             let app = app.clone();
             move || {
@@ -288,13 +320,13 @@ impl App {
     // Settings
 
     /// Saves a value that came from a window and needs no answer.
-    pub fn remember(&self, key: &str, value: Value) {
+    pub fn remember(self: &Arc<Self>, key: &str, value: Value) {
         if let Err(e) = self.set(key, value) {
             eprintln!("{key} was not saved: {e}");
         }
     }
 
-    pub fn set(&self, key: &str, value: Value) -> Result<(), String> {
+    pub fn set(self: &Arc<Self>, key: &str, value: Value) -> Result<(), String> {
         let mut inner = self.lock();
         let old = inner.settings.clone();
         let next = old.with(key, value)?;
@@ -306,7 +338,7 @@ impl App {
         drop(inner);
         let applied = match key {
             "openAtLogin" => system::open_at_login(next.open_at_login),
-            "openShortcut" | "recordShortcut" => self.register_shortcuts(),
+            "openShortcut" | "recordShortcut" | "clipboardShortcut" => self.register_shortcuts(),
             _ => Ok(()),
         };
         if let Err(e) = applied {
@@ -321,6 +353,17 @@ impl App {
             self.changed();
             return Err(e);
         }
+        if key == "clipboard" {
+            if let Err(e) = self.register_shortcuts() {
+                self.notice("shortcutTaken", e);
+            }
+            self.watch_clipboard();
+        }
+        if key == "clipLimit"
+            && let Err(e) = self.clips().shorten(next.clip_limit as usize)
+        {
+            self.notice("failed", e.to_string());
+        }
         if key == "keepHours" {
             library::throw_away_old(&self.movies, next.keep_hours);
             self.library_changed();
@@ -334,7 +377,8 @@ impl App {
         let settings = self.settings();
         let keys = self.handle.global_shortcut();
         let _ = keys.unregister_all();
-        for text in [&settings.open_shortcut, &settings.record_shortcut] {
+        let clipboard = settings.clipboard.then_some(&settings.clipboard_shortcut);
+        for text in [&settings.open_shortcut, &settings.record_shortcut].into_iter().chain(clipboard) {
             let shortcut: Shortcut = text.parse().map_err(|_| "this shortcut cannot be used")?;
             keys.register(shortcut).map_err(|e| e.to_string())?;
         }
@@ -1172,11 +1216,124 @@ impl App {
         let _ = self.handle.emit_to("panel", "story", ());
     }
 
+    // The clipboard
+
+    fn clips(&self) -> MutexGuard<'_, Clips> {
+        self.clips.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// macOS tells nobody when something is copied. One thread looks at a number once a
+    /// second, and only while the history is on.
+    fn watch_clipboard(self: &Arc<Self>) {
+        {
+            let mut inner = self.lock();
+            if !inner.settings.clipboard || std::mem::replace(&mut inner.watches_clipboard, true) {
+                return;
+            }
+        }
+        let app = self.clone();
+        std::thread::spawn(move || {
+            let mut last = None;
+            loop {
+                let limit = {
+                    let mut inner = app.lock();
+                    if !inner.settings.clipboard {
+                        inner.watches_clipboard = false;
+                        return;
+                    }
+                    inner.settings.clip_limit as usize
+                };
+                let count = clipboard::count();
+                if last.replace(count) != Some(count)
+                    && let Some(copied) = clipboard::read()
+                {
+                    let mut clips = app.clips();
+                    if app.own_copy.load(Ordering::Relaxed) != count {
+                        if let Err(e) = clips.add(copied, limit) {
+                            eprintln!("what was copied could not be kept: {e}");
+                        }
+                        drop(clips);
+                        let _ = app.handle.emit("clips", ());
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+    }
+
+    pub fn list_clips(&self) -> ClipList {
+        let clips = self.clips();
+        let line = |clip: &Clip| ClipLine {
+            id: clip.id,
+            path: clips.path(clip.id),
+            what: match &clip.what {
+                // Enough to recognize and to search.
+                What::Text { text } => What::Text { text: text.chars().take(2000).collect() },
+                other => other.clone(),
+            },
+        };
+        ClipList { clips: clips.list().iter().map(line).collect(), denied: clipboard::is_denied() }
+    }
+
+    /// Copies it again and makes way for the app where it goes.
+    pub fn use_clip(self: &Arc<Self>, id: u64) -> Result<(), String> {
+        {
+            let mut clips = self.clips();
+            let copied = clips.get(id).ok_or("this is not there any more")?;
+            if !clipboard::write(&copied) {
+                return Err("macOS did not take it".into());
+            }
+            self.own_copy.store(clipboard::count(), Ordering::Relaxed);
+            clips.raise(id).map_err(|e| e.to_string())?;
+        }
+        self.sound("sec", 1.0);
+        let _ = self.handle.emit("clips", ());
+        let app = self.clone();
+        on_stage(&self.handle, move |_| app.close_panel());
+        Ok(())
+    }
+
+    /// One clip, or all of them.
+    pub fn remove_clips(&self, id: Option<u64>) -> Result<(), String> {
+        let mut clips = self.clips();
+        match id {
+            Some(id) => clips.remove(id),
+            None => clips.shorten(0),
+        }
+        .map_err(|e| e.to_string())?;
+        drop(clips);
+        self.sound("at", 1.0);
+        let _ = self.handle.emit("clips", ());
+        Ok(())
+    }
+
+    fn open_clipboard(self: &Arc<Self>) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            if app.lock().phase != Phase::Idle {
+                return;
+            }
+            let opened = ask_stage(&app.handle, |stage| {
+                let closed = !stage.is_open();
+                if closed {
+                    stage.open_panel();
+                }
+                closed
+            });
+            if opened == Some(true) {
+                app.lock().waiting = Some("clipboard");
+                app.sound("ac", 1.0);
+                app.panel_opened();
+            }
+            let _ = app.handle.emit("clipboard", ());
+        });
+    }
+
     // Once a day
 
     /// Old recordings and announcements. Runs when Boncuk starts and when the panel
     /// is opened, so that nothing has to wake up in between.
-    fn daily(&self) {
+    fn daily(self: &Arc<Self>) {
         let settings = self.settings();
         library::throw_away_old(&self.movies, settings.keep_hours);
         if library::now().saturating_sub(settings.last_check) < DAY {
