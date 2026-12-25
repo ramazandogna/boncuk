@@ -171,6 +171,7 @@ button{cursor:default}
 .st select{-webkit-appearance:none;appearance:none;padding:0 28px 0 12px;text-overflow:ellipsis;background:var(--well) no-repeat right 10px center/9px 14px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 14' fill='none' stroke='%237f8bab' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.500 5 4.500 2l3 3M1.500 9l3 3 3-3'/%3E%3C/svg%3E")}
 
 /* player */
+.ct .pl[aria-pressed=true]{background:var(--dolu);color:#fff}
 .pv{flex:1;min-height:0;margin:0 18px;border-radius:16px;overflow:hidden;background:light-dark(#dfe6f3,#0c111d);position:relative;display:grid;place-items:center}
 .pv video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .pv .wave{width:100%;height:80%}
