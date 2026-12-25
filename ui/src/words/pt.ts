@@ -294,7 +294,7 @@ export const pt: Words = {
   updateFailed: 'A atualização não funcionou. O Boncuk está como antes, tente mais tarde',
   updateBusy: 'Termine a gravação primeiro',
   render: 'Render',
-  renderDrop: 'Solte aqui o vídeo ou o som que quer renderizar',
+  renderDrop: 'Solte aqui um vídeo ou som para renderizar',
   renderPick: 'Escolher arquivo',
   renderGoal: 'Tamanho desejado',
   renderCodec: 'Formato',

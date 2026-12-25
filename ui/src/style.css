@@ -167,8 +167,8 @@ body{margin:0;background:transparent;color:var(--ink);font:16px/1.5 -apple-syste
 .asks .eye{width:84px;height:84px}.seg.four{grid-template-columns:repeat(4,1fr);margin-top:6px}.asks .seg:not(.four){margin-top:auto}.asks .cp{margin-top:7px}.asks .seg button{padding:0 4px;white-space:nowrap}
 
 /* a smaller copy, chosen by hand */
-.dz{flex:1;display:grid;justify-items:center;align-content:center;gap:5px;border:1.5px dashed var(--hair);border-radius:20px;padding:10px 26px;transition:background .18s,border-color .18s}.dz:hover,.dz.over{border-color:var(--mavi)}.dz.over{background:var(--hov)}
-.dz .orb{width:58px;height:58px;border-radius:50%;margin-bottom:6px;transition:scale .22s cubic-bezier(.3,1.25,.4,1)}.dz .orb svg{width:26px;height:26px}.dz:hover .orb{scale:1.05}.dz.over .orb{scale:1.18}.dz b{font-size:15px;font-weight:540;line-height:1.35;text-wrap:balance}.dz small{font-size:13px;color:var(--mut)}
+.dz{flex:1;display:grid;justify-items:center;align-content:center;gap:5px;border:1.5px dashed var(--hair);border-radius:20px;padding:6px 20px;transition:background .18s,border-color .18s}.dz:hover,.dz.over{border-color:var(--mavi)}.dz.over{background:var(--hov)}
+.dz .orb{width:54px;height:54px;border-radius:50%;margin-bottom:6px;transition:scale .22s cubic-bezier(.3,1.25,.4,1)}.dz .orb svg{width:26px;height:26px}.dz:hover .orb{scale:1.05}.dz.over .orb{scale:1.18}.dz b{font-size:15px;font-weight:540;line-height:1.35;text-wrap:balance}.dz small{font-size:13px;color:var(--mut)}
 .rn .it{margin:0 -8px}.rn .dz+.it{margin-top:8px}.rn .it b,.rh b,.cp.one{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rh{display:flex;align-items:center;gap:12px;font-size:14px}.rh>span:nth-child(2){flex:1}.rh b{font-weight:560;line-height:1.35}.rh small{font-size:13px;color:var(--mut)}.rh .ib{color:var(--mut)}
 .rn .seg button{min-height:32px;padding:0 4px;white-space:nowrap}
