@@ -33,6 +33,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::library::{self, Library};
 use crate::stage::{Stage, ask_stage, on_stage};
+use crate::update;
 use crate::voice::{Desk, Speaking};
 
 /// Below this a recording is stopped while there is still room to finish it.
@@ -42,6 +43,9 @@ const DAY: u64 = 24 * 3600;
 /// How far one press goes back in a voice take.
 const BACK: u64 = 10 * SECOND;
 const NEWS: &str = "https://raw.githubusercontent.com/ramazandogna/boncuk/main/announcements.json";
+
+/// Files that arrived before the app was ready for them.
+static EARLY: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub struct App {
     pub handle: AppHandle,
@@ -55,7 +59,9 @@ pub struct App {
     asking: AtomicBool,
     /// The person is in System Settings for a permission.
     aside: AtomicBool,
-    quitting: AtomicBool,
+    /// Ending, or making room for a new version. Nothing can be started any more.
+    pub(crate) quitting: AtomicBool,
+    pub(crate) update: Mutex<update::State>,
     clips: Mutex<Clips>,
     /// The count of the clipboard after Boncuk itself wrote to it.
     own_copy: AtomicIsize,
@@ -104,6 +110,7 @@ struct ClipLine {
 #[serde(rename_all = "camelCase")]
 pub enum Section {
     General,
+    About,
     ScreenSettings,
     VoiceSettings,
     Clipboard,
@@ -121,8 +128,13 @@ pub struct Snapshot {
     fast_display: bool,
     notch: bool,
     captions: bool,
-    version: &'static str,
+    version: String,
     waiting: Option<&'static str>,
+    update: Option<update::View>,
+    /// Sound and video open in Boncuk when they are double-clicked.
+    is_default: bool,
+    /// There is a page where people can buy a coffee.
+    coffee: bool,
     permissions: Permissions,
     folders: Folders,
 }
@@ -150,15 +162,19 @@ struct VoiceView {
 
 pub fn tongue(settings: &Settings) -> Tongue {
     match settings.language {
+        Language::System => Tongue::of(&system::language()),
         Language::Tr => Tongue::Tr,
         Language::En => Tongue::En,
-        Language::System => {
-            if system::language().starts_with("tr") {
-                Tongue::Tr
-            } else {
-                Tongue::En
-            }
-        }
+        Language::De => Tongue::De,
+        Language::Es => Tongue::Es,
+        Language::Fr => Tongue::Fr,
+        Language::Pt => Tongue::Pt,
+        Language::Ru => Tongue::Ru,
+        Language::Ar => Tongue::Ar,
+        Language::Hi => Tongue::Hi,
+        Language::Zh => Tongue::Zh,
+        Language::Ja => Tongue::Ja,
+        Language::Ko => Tongue::Ko,
     }
 }
 
@@ -235,10 +251,17 @@ impl App {
             asking: AtomicBool::new(false),
             aside: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
+            update: Mutex::default(),
             own_copy: AtomicIsize::new(-1),
         });
         tauri.manage(app.clone());
         Stage::build(&handle, &settings)?;
+        // Files that Boncuk was opened with come before it is ready.
+        let early = std::mem::take(&mut *EARLY.lock().unwrap());
+        if let Some(path) = early.into_iter().next() {
+            let app = app.clone();
+            std::thread::spawn(move || app.open_player(path));
+        }
         if let Err(e) = app.register_shortcuts() {
             app.notice("shortcutTaken", e);
         }
@@ -246,8 +269,12 @@ impl App {
         std::thread::spawn({
             let app = app.clone();
             move || {
+                app.remember_update();
                 app.recover();
-                app.daily();
+                loop {
+                    app.daily();
+                    std::thread::sleep(Duration::from_secs(DAY / 4));
+                }
             }
         });
         #[cfg(debug_assertions)]
@@ -402,10 +429,20 @@ impl App {
         self.handle.exit(0);
     }
 
-    pub fn show_panel(self: &Arc<Self>) {
-        if ask_stage(&self.handle, |stage| stage.is_open()) == Some(false) {
-            self.toggle_panel();
-        }
+    pub fn is_busy(&self) -> bool {
+        self.lock().phase.is_busy()
+    }
+
+    /// Lets nothing start any more. `false` when something is being recorded.
+    pub fn close_for_update(&self) -> bool {
+        let inner = self.lock();
+        let free = !inner.phase.is_busy();
+        self.quitting.store(free, Ordering::Relaxed);
+        free
+    }
+
+    pub fn is_open(&self) -> bool {
+        ask_stage(&self.handle, |stage| stage.is_open()) == Some(true)
     }
 
     pub fn data(&self) -> &Path {
@@ -426,7 +463,7 @@ impl App {
         let mut inner = self.lock();
         let microphone = microphone::current(inner.settings.microphone.as_deref());
         Snapshot {
-            tongue: if tongue(&inner.settings) == Tongue::Tr { "tr" } else { "en" },
+            tongue: tongue(&inner.settings).code(),
             settings: inner.settings.clone(),
             phase: inner.phase,
             seconds: inner.recording.as_ref().map_or(0.0, Recording::length),
@@ -436,8 +473,11 @@ impl App {
             fast_display: desk.is_some_and(|d| d.refresh >= 120),
             notch: desk.is_some_and(|d| d.notch),
             captions: boncuk_mac::captions::available(),
-            version: env!("CARGO_PKG_VERSION"),
+            version: self.handle.package_info().version.to_string(),
             waiting: inner.waiting.take(),
+            update: self.update.lock().unwrap().view(),
+            is_default: system::opens_media(),
+            coffee: crate::commands::COFFEE.is_some(),
             permissions: Permissions {
                 screen: Permission::Screen.state(),
                 microphone: Permission::Microphone.state(),
@@ -449,7 +489,7 @@ impl App {
     }
 
     /// Tells every page that something changed. They ask for the snapshot.
-    fn changed(&self) {
+    pub fn changed(&self) {
         let _ = self.handle.emit("changed", ());
     }
 
@@ -573,6 +613,18 @@ impl App {
             if tucked {
                 app.close_panel();
             }
+        });
+    }
+
+    /// The icon in the menu bar was pressed, or its menu opens the panel. A bead that was
+    /// put away hangs up again first: people look for it there.
+    pub fn open_from_icon(self: &Arc<Self>) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            if !app.is_open() && app.settings().tucked {
+                app.remember("tucked", false.into());
+            }
+            app.toggle_panel();
         });
     }
 
@@ -720,6 +772,9 @@ impl App {
     /// Moves the state machine. `false` when the action makes no sense now.
     fn step(&self, action: Action) -> bool {
         let mut inner = self.lock();
+        if matches!(action, Action::Ask(_)) && self.quitting.load(Ordering::Relaxed) {
+            return false;
+        }
         let Some(next) = inner.phase.next(action) else { return false };
         inner.phase = next;
         drop(inner);
@@ -740,6 +795,12 @@ impl App {
 
     pub fn cancel(&self) {
         if self.step(Action::Cancel) {
+            // An open choice ends without an answer, which `pick` takes for a no.
+            on_stage(&self.handle, |stage| {
+                if stage.picker.take().is_some() {
+                    stage.hide_panel(false);
+                }
+            });
             self.sound("tik", 1.0);
         }
     }
@@ -828,8 +889,7 @@ impl App {
 
     /// The panel shows the permissions until they are given or put off.
     fn asks_permissions(&self) -> bool {
-        !self.settings().permissions_seen
-            && [Permission::Screen, Permission::Microphone, Permission::Camera].iter().any(|p| !p.granted())
+        !self.settings().permissions_seen && [Permission::Screen, Permission::Microphone].iter().any(|p| !p.granted())
     }
 
     fn ask_for(self: &Arc<Self>, permission: Permission) -> bool {
@@ -929,6 +989,7 @@ impl App {
             // 120 on a slower display would only write every frame twice.
             frame_rate: settings.frame_rate.min(if desk.refresh >= 120 { 120 } else { 60 }),
             quality: settings.quality,
+            resolution: settings.resolution,
             show_cursor: settings.show_cursor,
             microphone: settings.microphone.clone(),
             use_microphone: settings.use_microphone,
@@ -983,9 +1044,10 @@ impl App {
             });
             *stage.picker.borrow_mut() = Some(picker);
         });
-        let target = rx.recv().ok().flatten();
+        // Whoever closed it early also tidied up, and the next choice may already be open.
+        let target = rx.recv().ok()?;
         on_stage(&self.handle, |stage| {
-            stage.picker.borrow_mut().take();
+            stage.picker.take();
             stage.hide_panel(false);
         });
         target
@@ -1333,6 +1395,16 @@ impl App {
         self.make_window("player", &entry.name, 760.0, 560.0, true);
     }
 
+    /// Files from Finder. There is one player, so the first one opens.
+    pub fn open_files(handle: &AppHandle, files: Vec<PathBuf>) {
+        let Some(app) = handle.try_state::<Arc<Self>>().map(|s| s.inner().clone()) else {
+            return EARLY.lock().unwrap().extend(files);
+        };
+        if let Some(path) = files.into_iter().next() {
+            std::thread::spawn(move || app.open_player(path));
+        }
+    }
+
     pub fn player_file(&self) -> Option<PathBuf> {
         self.lock().open_files.get("player").cloned()
     }
@@ -1551,8 +1623,8 @@ impl App {
 
     // Once a day
 
-    /// Old recordings and announcements. Runs when Boncuk starts and when the panel
-    /// is opened, so that nothing has to wake up in between.
+    /// Old recordings, updates and announcements. Runs when Boncuk starts and when the
+    /// panel is opened, and a few times a day for people who only use the bead.
     fn daily(self: &Arc<Self>) {
         let settings = self.settings();
         library::throw_away_old(&self.own_folders(), settings.keep_hours);
@@ -1560,6 +1632,11 @@ impl App {
             return;
         }
         self.remember("lastCheck", library::now().into());
+        if settings.updates
+            && let Err(e) = self.look_for_update()
+        {
+            eprintln!("looking for an update: {e}");
+        }
         if !settings.announcements {
             return;
         }
@@ -1567,7 +1644,7 @@ impl App {
         let Ok(Value::Array(news)) = serde_json::from_slice::<Value>(&news) else { return };
         let Some(newest) = news.first() else { return };
         let id = newest["id"].as_str().unwrap_or_default();
-        let text = newest[if tongue(&settings) == Tongue::Tr { "tr" } else { "en" }].as_str().unwrap_or_default();
+        let text = newest[tongue(&settings).code()].as_str().or(newest["en"].as_str()).unwrap_or_default();
         if !id.is_empty() && id != settings.last_announcement && !text.is_empty() {
             self.remember("lastAnnouncement", id.into());
             self.notice("news", text);

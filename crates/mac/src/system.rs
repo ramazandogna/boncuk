@@ -18,8 +18,9 @@ use objc2_app_kit::{
 };
 use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaType};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
-use objc2_foundation::{NSArray, NSData, NSFileManager, NSString, NSURL};
+use objc2_foundation::{NSArray, NSBundle, NSData, NSFileManager, NSString, NSURL};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
+use objc2_uniform_type_identifiers::UTType;
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
@@ -153,6 +154,39 @@ pub fn open_at_login(on: bool) -> Result<()> {
             _ => Ok(()),
         }
     }
+}
+
+/// What Boncuk offers to open by itself: every sound and video its player can play.
+const MEDIA: [&str; 6] = [
+    "public.mpeg-4",
+    "com.apple.quicktime-movie",
+    "com.apple.m4v-video",
+    "com.apple.m4a-audio",
+    "public.mp3",
+    "com.microsoft.waveform-audio",
+];
+
+fn media_types() -> impl Iterator<Item = Retained<UTType>> {
+    MEDIA.iter().filter_map(|name| UTType::typeWithIdentifier(&NSString::from_str(name)))
+}
+
+/// Whether all of them open in this app.
+pub fn opens_media() -> bool {
+    let us = NSBundle::mainBundle().bundleURL().path();
+    let space = NSWorkspace::sharedWorkspace();
+    us.is_some() && media_types().all(|kind| space.URLForApplicationToOpenContentType(&kind).and_then(|app| app.path()) == us)
+}
+
+/// Makes this app the one that opens them. macOS may ask the person, so this waits.
+pub fn open_media_here() -> Result<()> {
+    let us = NSBundle::mainBundle().bundleURL();
+    let space = NSWorkspace::sharedWorkspace();
+    for kind in media_types() {
+        crate::ffi::wait_up_to(300, |done| {
+            space.setDefaultApplicationAtURL_toOpenContentType_completionHandler(&us, &kind, Some(done))
+        })?;
+    }
+    Ok(())
 }
 
 /// A light tap on the trackpad.

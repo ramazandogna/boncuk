@@ -35,12 +35,17 @@ pub fn url(path: &Path) -> Retained<NSURL> {
 
 /// Runs something that answers through a completion handler and waits for it.
 pub fn wait(start: impl FnOnce(&DynBlock<dyn Fn(*mut NSError)>)) -> Result<()> {
+    wait_up_to(10, start)
+}
+
+/// For calls where macOS asks the person first.
+pub fn wait_up_to(seconds: u64, start: impl FnOnce(&DynBlock<dyn Fn(*mut NSError)>)) -> Result<()> {
     let (tx, rx) = mpsc::channel();
     let done = RcBlock::new(move |error: *mut NSError| {
         let _ = tx.send(unsafe { error.as_ref() }.map(text));
     });
     start(&done);
-    match rx.recv_timeout(Duration::from_secs(10)) {
+    match rx.recv_timeout(Duration::from_secs(seconds)) {
         Ok(None) => Ok(()),
         Ok(Some(error)) => Err(error),
         Err(_) => Err("macOS did not answer".into()),

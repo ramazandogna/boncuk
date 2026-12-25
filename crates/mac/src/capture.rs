@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use block2::RcBlock;
-use boncuk_core::settings::Quality;
+use boncuk_core::settings::{Quality, Resolution};
 use boncuk_core::timeline::Timeline;
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
@@ -51,6 +51,7 @@ pub struct Options {
     pub target: Target,
     pub frame_rate: u32,
     pub quality: Quality,
+    pub resolution: Resolution,
     pub show_cursor: bool,
     pub microphone: Option<String>,
     pub use_microphone: bool,
@@ -364,8 +365,7 @@ fn open_picture(
 }
 
 fn configure(options: &Options, source: CGRect, scale: f64) -> Retained<SCStreamConfiguration> {
-    let mut width = source.size.width * scale;
-    let mut height = source.size.height * scale;
+    let (mut width, mut height) = options.resolution.fit(source.size.width * scale, source.size.height * scale);
     if options.frame_rate == 120 && width > WIDEST_AT_120 {
         height *= WIDEST_AT_120 / width;
         width = WIDEST_AT_120;
@@ -475,8 +475,10 @@ pub(crate) fn shareable_content() -> Result<Shared<Retained<SCShareableContent>>
             None => Err(unsafe { error.as_ref() }.map_or("macOS did not list the windows".into(), text)),
         });
     });
+    // Not only what is on screen: with the bead put away Boncuk shows nothing at the start,
+    // but it must still be known to be left out of the picture later.
     unsafe {
-        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, true, &done)
+        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(false, false, &done)
     };
     rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "macOS did not list the windows")?
 }

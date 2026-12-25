@@ -15,8 +15,11 @@ const control = (name: Permission, grant: Grant) => grant === 'granted'
 
 export const permit = (name: string) => name === 'documents' ? call('permit_documents') : call('permit', { name });
 
-/** The same rows in the story and in the settings. */
-export const permits = (app: Snapshot) => ROWS.map(([name, sign, word, note]) =>
+/** What a recording needs. The rest is asked for when it is used. */
+const FIRST = ROWS.slice(0, 2);
+
+/** The same rows in the story, which asks for little, and in the settings. */
+export const permits = (app: Snapshot, first = false) => (first ? FIRST : ROWS).map(([name, sign, word, note]) =>
   `<div class="st permit"><span class="ic">${icon(sign)}</span><span>${w(word)}<small>${w(note)}</small></span>${control(name, app.permissions[name])}</div>`).join('');
 
-export const complete = (app: Snapshot) => ROWS.every(([name]) => app.permissions[name] === 'granted');
+export const complete = (app: Snapshot) => FIRST.every(([name]) => app.permissions[name] === 'granted');

@@ -24,7 +24,7 @@ use objc2_app_kit::NSView;
 use objc2_foundation::NSPoint;
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
 
-use crate::app::App;
+use crate::app::{App, Section};
 
 /// Clear room around the page, for shadows. Also in `ui/src/panel.css`.
 const AROUND: f64 = 24.0;
@@ -141,7 +141,7 @@ impl Stage {
         let icon = MenuIcon::new(
             mtm,
             crate::app::tongue(settings).bead(),
-            move || press.toggle_panel(),
+            move || press.open_from_icon(),
             || STAGE.with_borrow(|s| s.clone()).iter().for_each(|s| s.show_menu()),
         );
         let stage = Rc::new(Self {
@@ -195,7 +195,7 @@ impl Stage {
         let app = App::of(&self.handle);
         let (settings, tongue) = (app.settings(), crate::app::tongue(&app.settings()));
         let place = if settings.tucked { tongue.hang() } else { tongue.tuck() };
-        let items = [
+        let mut items = vec![
             Some(tongue.open_panel()),
             Some(tongue.clipboard()),
             Some(tongue.settings()),
@@ -204,13 +204,21 @@ impl Stage {
             None,
             Some(tongue.quit()),
         ];
+        if app.has_update() {
+            items.extend([None, Some(tongue.update())]);
+        }
         let chosen = boncuk_mac::menu::choose(self.mtm, &items);
         std::thread::spawn(move || match chosen {
-            Some(0) => app.show_panel(),
+            Some(0) if !app.is_open() => app.open_from_icon(),
             Some(1) => app.open_clipboard(),
             Some(2) => app.open_settings(None),
             Some(4) => app.tuck(!settings.tucked),
             Some(6) => app.quit(),
+            // The settings show how it goes.
+            Some(8) => {
+                app.open_settings(Some(Section::About));
+                app.install_update();
+            }
             _ => {}
         });
     }

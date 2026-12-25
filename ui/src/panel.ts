@@ -1,6 +1,6 @@
-import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Section, type Snapshot } from './api';
+import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Resolution, type Section, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
-import { coffee, eye, icon, type Eye, type Icon } from './icons';
+import { coffee, eye, icon, logo, type Eye, type Icon } from './icons';
 import { complete, permit, permits } from './permits';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
@@ -71,7 +71,15 @@ const SETTINGS: Record<Tab, [section: Section, word: Word]> = {
 const footer = () => phase() === 'confirming' ? '' :
   `<div class="fo"><button data-a="settings" data-v="${SETTINGS[tab][0]}">${icon('settings')}${w(SETTINGS[tab][1])}</button><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>`;
 
-const card = (content: string) => `${nav()}<div class="p gl sb2" data-glass>${content}${footer()}</div>`;
+const card = (content: string, name = '') => `${nav()}<div class="p gl sb2 ${name}" data-glass>${content}${footer()}</div>`;
+
+/** A newer Boncuk. It waits under the panel until the person wants it. */
+const news = () => {
+  const { update } = app;
+  if (!update || phase() !== 'idle') return '';
+  return `<div class="news gl" data-glass role="status">${logo()}<span>${update.loading === null ? w('updateReady', update.version) : w('updateLoading', `${update.loading}`)}</span>${
+    update.loading === null ? `<button class="pl d" data-a="update">${w('updateNow')}</button>` : `<i class="meter"><i style="width:${update.loading}%"></i></i>`}</div>`;
+};
 
 /** `ctrl+alt+KeyV`, one cap for each key. */
 const caps = (keys: string) => keys.split('+').map(k => `<kbd>${({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')}</kbd>`).join('');
@@ -95,14 +103,17 @@ function screenPage() {
   if (busy('screen')) return phase() === 'recording' || phase() === 'paused' ? recordingBar() : waiting(phase() === 'finishing');
   const ask = asking('screen');
   const areas: [Area, Word][] = [['display', 'display'], ['window', 'window'], ['region', 'region']];
+  const sizes: [Resolution, string][] = [['full', w('full')], ['p1440', '1440p'], ['p1080', '1080p'], ['p720', '720p']];
   return card(`${eyeButton(ask ? 'confirm' : 'ask', ask ? w('start') : w('recordScreen'), ask ? 'ask' : 'calm')}
     <div class="cp">${ask ? w('startScreen') : `${w('recordScreen')} ${hint(app.settings.keys.record)}`}</div>${ask
       ? `<div class="sb">${summary()}</div><div class="seg" role="group" aria-label="${w('area')}">${areas.map(([area, word]) =>
         `<button data-a="area" data-v="${area}" aria-pressed="${app.settings.area === area}">${w(word)}</button>`).join('')
+      }</div><div class="seg four" role="group" aria-label="${w('resolution')}">${sizes.map(([size, name]) =>
+        `<button data-a="resolution" data-v="${size}" aria-pressed="${app.settings.resolution === size}">${name}</button>`).join('')
       }</div><div class="iki">${cancelButton()}${startButton()}</div>`
       : `<div class="tg">${TOGGLES.map(([name, sign, word, key]) =>
         `<button class="tb" data-a="switch" data-v="${name}" ${keyed(app.settings.keys[key])} aria-pressed="${app.settings[name]}"><span>${icon(sign)}</span>${w(word)}${hint(app.settings.keys[key])}</button>`).join('')
-      }</div>`}`);
+      }</div>`}`, ask ? 'asks' : '');
 }
 
 /** Counting down, or choosing on the screen. The eye and Esc go back. */
@@ -208,27 +219,30 @@ function thumb(entry: Entry) {
 const libraryPage = () => card(`${list.length ? `<div class="li" data-scroll>${list.map(e => {
   const name = escape(e.name), path = escape(e.path);
   const about = e.media === 'picture' ? `${e.width} × ${e.height}` : clock(e.seconds);
-  return `<div class="it"><button data-a="open" data-v="${path}">${thumb(e)}<span><b>${name}</b><small>${about}, ${size(e.bytes)}</small></span></button><button class="ib" data-a="copy" data-v="${path}" aria-label="${name}: ${lower(w('copy'))}">${icon('copy')}</button><button class="ib" data-a="remove" data-v="${path}" aria-label="${name}: ${lower(w('remove'))}">${icon('trash')}</button></div>`;
+  return `<div class="it"><button data-a="open" data-v="${path}">${thumb(e)}<span><b>${name}</b><small>${about}, ${size(e.bytes)}</small></span></button><button class="ib" data-a="reveal" data-v="${path}" title="${w('reveal')}" aria-label="${name}: ${lower(w('reveal'))}">${icon('folder')}</button><button class="ib" data-a="remove" data-v="${path}" aria-label="${name}: ${lower(w('remove'))}">${icon('trash')}</button></div>`;
 }).join('')}</div>` : `<div class="sb" style="margin:auto">${w('empty')}</div>`}<button class="dr" data-a="choose">${w('openOther')}</button>`);
 
-/** Steps of the story: three to read, the permissions, and where to hang the bead. */
+/** Steps of the story: what it is, two to read, the permissions, and where to hang the bead. */
 const PERMITS = 3, HANG = 4;
 
 function permitsPage(alone: boolean) {
   const all = complete(app), again = askedScreen && app.permissions.screen !== 'granted';
   const go = alone ? 'data-a="permitted"' : `data-a="story" data-v="${HANG}"`;
-  return `<div class="story gl" data-glass><h2>${w('permitTitle')}</h2><p>${w('permitText')}</p><div class="permits">${permits(app)}</div>${
+  return `<div class="story gl" data-glass><h2>${w('permitTitle')}</h2><p>${w('permitText')}</p><div class="permits">${permits(app, true)}</div><small>${w('permitRest')}</small>${
     again ? `<p style="font-size:14px">${w('permitRestart')}</p>` : ''}<div class="pr">${again ? `<button class="pl" data-a="restart">${w('restart')}</button>` : ''}
     <button class="pl${all ? ' d' : ''}" ${go} ${keyed('Enter')}>${w(all ? (alone ? 'done' : 'next') : 'later')}</button></div>${alone ? '' : dots(PERMITS)}</div>`;
 }
+
+/** What Boncuk is for, in three lines. */
+const JOBS: [Icon, Word, Word][] = [['screen', 'screen', 'introScreen'], ['microphone', 'voice', 'introVoice'], ['clipboard', 'clipboard', 'introClips']];
 
 const dots = (step: number) => `<div class="dt" aria-hidden="true">${Array.from({ length: HANG + 1 }, (_, i) => `<i class="${i === step ? 'a' : ''}"></i>`).join('')}</div>`;
 
 function storyPage(step: number) {
   if (step === PERMITS) return permitsPage(false);
-  const titles = ['story1', 'story2', 'story3', 'story4'] as const;
-  const texts = ['story1Text', 'story2Text', 'story3Text', 'story4Text'] as const;
-  return `<div class="story gl" data-glass><h2>${w(titles[Math.min(step, 3)])}</h2><p>${w(texts[Math.min(step, 3)])}</p><div class="pr">${step < HANG
+  const [title, text] = ([['introTitle', 'introText'], ['story2', 'story2Text'], ['story3', 'story3Text'], , ['story4', 'story4Text']] as const)[step]!;
+  return `<div class="story gl" data-glass><h2>${w(title)}</h2><p>${w(text)}</p>${step ? '' : `<div class="three">${JOBS.map(([sign, name, what]) =>
+    `<div><span class="orb">${icon(sign)}</span><b>${w(name)}</b><small>${w(what)}</small></div>`).join('')}</div>`}<div class="pr">${step < HANG
     ? `<button class="pl" data-a="story" data-v="${PERMITS}">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
     : `<button class="pl" data-a="hang" data-v="left">${w('toLeft')}</button>${app.notch ? `<button class="pl d" data-a="hang" data-v="notch">${w('toNotch')}</button>` : ''}<button class="pl${app.notch ? '' : ' d'}" data-a="hang" data-v="right">${w('toRight')}</button>`}</div>
     ${dots(step)}${step ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
@@ -256,7 +270,7 @@ function render() {
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
   const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, clipboard: clipboardPage }[tab]()}</div>`;
-  draw(page, content + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
+  draw(page, content + (story === null && !asksPermits() ? news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
   glide();
   measure();
@@ -474,6 +488,8 @@ const actions: Record<string, (value: string) => unknown> = {
     if (value !== 'display') say(w(value === 'window' ? 'windowHint' : 'regionHint'));
     return call('set', { key: 'area', value });
   },
+  resolution(value) { sound('sec'); return call('set', { key: 'resolution', value }); },
+  update: () => call('install_update'),
   listen: () => void listenFrom(),
   async done() {
     hush();
@@ -502,13 +518,13 @@ const actions: Record<string, (value: string) => unknown> = {
   },
   undo() { hush(); Object.assign(take, { selection: null, fresh: null, message: '' }); return call('undo'); },
   open: path => call('open', { path }),
-  copy: path => call('copy', { path }),
+  reveal: path => call('reveal', { path }),
   remove: path => call('remove', { path }),
   clips: () => call('open_clipboard'),
   clipsOn: () => call('set', { key: 'clipboard', value: true }),
   choose: () => call('choose'),
   settings: section => call('settings', { section: section || null }),
-  coffee() { sound('sec'); say(w('coffeeSoon')); },
+  coffee() { sound('sec'); return app.coffee ? call('link', { name: 'coffee' }) : say(w('coffeeSoon')); },
   link: name => call('link', { name }),
   async permit(value) {
     if (value === 'screen') askedScreen = true;

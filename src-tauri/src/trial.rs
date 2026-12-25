@@ -51,6 +51,8 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
     let (name, rest) = line.split_once(' ').unwrap_or((line, ""));
     match name {
         "toggle" => app.toggle_panel(),
+        "tuck" => app.tuck(true),
+        "icon" => app.open_from_icon(),
         "record" => app.record_from_anywhere(),
         // Stays open until somebody clicks, or `trial.sh stop`.
         "menu" => on_stage(&app.handle, |stage| stage.show_menu()),

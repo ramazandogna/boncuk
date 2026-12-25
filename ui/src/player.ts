@@ -39,12 +39,15 @@ function render() {
       <button class="pl" data-a="shrink" aria-expanded="${shrink.open}">${icon('shrink')}${w('shrink')}</button>
       <button class="pl" data-a="copy" ${keyed('⌘+c')}>${icon('copy')}${w('copy')} ${hint('⌘+c')}</button>
       ${kind === 'sound' ? '' : `<button class="pl yu" data-a="full" aria-label="${w(full ? 'leaveFullscreen' : 'fullscreen')}">${icon(full ? 'unfull' : 'full')}</button>`}</div>
-    ${shrink.open ? shrinkCard() : ''}</div></div>`);
+    ${shrink.open ? shrinkCard() : ''}${asks() ? `<div class="asks"><span>${w('defaultAsk')}</span><button class="pl" data-a="later">${w('notNow')}</button><button class="pl d" data-a="default">${w('defaultMake')}</button></div>` : ''}</div></div>`);
   const view = page.querySelector<HTMLElement>('.pv')!;
   if (picture) view.prepend(picture);
   if (media && kind === 'video') view.prepend(media);
   move();
 }
+
+/** Asked once, the first time that a sound or a video is open. */
+const asks = () => !full && file.media !== 'picture' && !app.settings.defaultAsked && !app.isDefault;
 
 function shrinkCard() {
   const names = [w(file.media === 'sound' ? 'sameSound' : 'same'), w('close_'), w('share')];
@@ -162,6 +165,8 @@ const actions: Record<string, (value: string) => unknown> = {
   },
   full: () => setFull(!full),
   copy: () => call('copy', { path: file.path }),
+  default: () => call('make_default'),
+  later: () => call('set', { key: 'defaultAsked', value: true }),
   zoom(value) { setZoom(+value ? zoom.z * (+value > 0 ? 1.5 : 1 / 1.5) : 1); sound('tik'); },
   async captions() {
     sound('sec');

@@ -1,15 +1,17 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { Tongue } from './words';
 
 export type Kind = 'screen' | 'voice';
 export type PhaseName = 'idle' | 'confirming' | 'starting' | 'recording' | 'paused' | 'finishing';
 export type Phase = { name: PhaseName; kind?: Kind };
 export type Area = 'display' | 'window' | 'region';
+export type Resolution = 'full' | 'p1440' | 'p1080' | 'p720';
 export type Place = 'notch' | 'left' | 'right';
 export type Level = 'same' | 'close' | 'share';
 
 export interface Settings {
-  language: 'system' | 'tr' | 'en';
+  language: 'system' | Tongue;
   place: Place;
   beadSize: 'small' | 'normal' | 'large';
   tucked: boolean;
@@ -19,6 +21,7 @@ export interface Settings {
   sounds: 'off' | 'quiet' | 'normal';
   openAtLogin: boolean;
   quality: 'best' | 'high' | 'balanced';
+  resolution: Resolution;
   frameRate: number;
   grid: boolean;
   showCursor: boolean;
@@ -36,6 +39,8 @@ export interface Settings {
   startSpeed: number;
   captionLanguage: 'tr' | 'en' | 'ja';
   announcements: boolean;
+  updates: boolean;
+  defaultAsked: boolean;
   openShortcut: string;
   recordShortcut: string;
   storySeen: boolean;
@@ -63,7 +68,7 @@ export interface Device { id: string; name: string }
 
 export interface Snapshot {
   settings: Settings;
-  tongue: 'tr' | 'en';
+  tongue: Tongue;
   phase: Phase;
   seconds: number;
   voice: { bars: number[]; canUndo: boolean } | null;
@@ -73,6 +78,10 @@ export interface Snapshot {
   captions: boolean;
   version: string;
   waiting: string | null;
+  /** A newer Boncuk. `loading` is how much of it has arrived, in percent. */
+  update: { version: string; loading: number | null } | null;
+  isDefault: boolean;
+  coffee: boolean;
   permissions: Record<Permission, Grant>;
   folders: Record<Kind, string>;
 }

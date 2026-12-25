@@ -12,7 +12,9 @@ id=com.ramazandogna.boncuk.proof
 folder="$PWD/target/trial-app"
 app="$PWD/target/debug/bundle/macos/Boncuk.app"
 sign() { codesign --force --sign - -r="designated => identifier \"$id\"" "$1" 2>/dev/null; }
-pid() { pgrep -f "^$app/Contents/MacOS/boncuk" || true; }
+all() { pgrep -f "^$app/Contents/MacOS/boncuk" | sort || true; }
+# Only the one that `start` started: the same app can also be open by hand.
+pid() { all | grep -x "$(cat "$folder/pid" 2>/dev/null || echo none)" || true; }
 case "$1" in
 build)
   pnpm exec tauri build --debug --bundles app --config "{\"identifier\":\"$id\"}"
@@ -27,7 +29,16 @@ build)
 start)
   mkdir -p "$folder"
   rm -f "$folder/in" "$folder/out"
-  open -g -n --env "BONCUK_TRIAL=$folder" --stdout "$folder/log" --stderr "$folder/log" "$app"
+  before=" $(all | tr '\n' ' ')"
+  open -g -n --env "BONCUK_TRIAL=$folder" --env "BONCUK_UPDATES=${BONCUK_UPDATES:-}" --stdout "$folder/log" --stderr "$folder/log" "$app"
+  tries=0
+  while [ $tries -lt 100 ]; do
+    for one in $(all); do case "$before" in *" $one "*) ;; *) echo "$one" > "$folder/pid"; exit ;; esac; done
+    sleep 0.05
+    tries=$((tries + 1))
+  done
+  echo "it did not start" >&2
+  exit 1
   ;;
 do)
   shift
@@ -40,6 +51,6 @@ do)
   tail -n +$((before + 1)) "$folder/out"
   ;;
 look) shift; open -n -W target/example-look.app --args "$@" ;;
-stop) kill $(pid) ;;
+stop) one=$(pid); [ -z "$one" ] || kill "$one" ;;
 pid) pid ;;
 esac

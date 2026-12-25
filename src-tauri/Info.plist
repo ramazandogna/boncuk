@@ -3,7 +3,22 @@
 <plist version="1.0">
 <dict>
   <key>LSUIElement</key><true/>
-  <key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>tr</string><string>de</string><string>es</string><string>fr</string><string>pt</string><string>ru</string><string>ar</string><string>hi</string><string>zh-Hans</string><string>ja</string><string>ko</string></array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Video</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>public.mpeg-4</string><string>com.apple.quicktime-movie</string><string>com.apple.m4v-video</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Sound</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>com.apple.m4a-audio</string><string>public.mp3</string><string>com.microsoft.waveform-audio</string></array>
+    </dict>
+  </array>
   <key>NSMicrophoneUsageDescription</key><string>Boncuk records your voice when you start a recording. It stays on your Mac.</string>
   <key>NSCameraUsageDescription</key><string>Boncuk shows your camera on the screen while you record. It stays on your Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Boncuk writes captions for your recordings on this Mac.</string>

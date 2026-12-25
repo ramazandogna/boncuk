@@ -46,6 +46,7 @@ fn record(args: &[String]) -> Result<(), String> {
         target: Target::Display(objc2_core_graphics::CGMainDisplayID()),
         frame_rate: fps,
         quality: Quality::High,
+        resolution: Default::default(),
         show_cursor: true,
         microphone: None,
         use_microphone: true,

@@ -17,17 +17,35 @@ macro_rules! choices {
 
 choices!(
     /** `System` follows the Mac's language. */
-    Language { System, Tr, En }
+    Language { System, Tr, En, De, Es, Fr, Pt, Ru, Ar, Hi, Zh, Ja, Ko }
 );
 choices!(Place { Notch, Left, Right });
 choices!(BeadSize { Normal, Small, Large });
 choices!(Sounds { Quiet, Off, Normal });
 choices!(Quality { High, Best, Balanced });
+choices!(
+    /** The shorter side of a recording, at most. `Full` keeps every pixel of the display. */
+    Resolution { Full, P1440, P1080, P720 }
+);
 choices!(Noise { Medium, Off, Light, Strong, VeryStrong });
 choices!(Loudness { Youtube, Narration, Untouched });
 choices!(CaptionLanguage { Tr, En, Ja });
 choices!(Shape { Circle, Square, Portrait, Wide });
 choices!(Area { Display, Window, Region });
+
+impl Resolution {
+    /// The size of the video for a source of this size. It never grows.
+    pub fn fit(self, width: f64, height: f64) -> (f64, f64) {
+        let most = match self {
+            Self::Full => return (width, height),
+            Self::P1440 => 1440.0,
+            Self::P1080 => 1080.0,
+            Self::P720 => 720.0,
+        };
+        let k = (most / width.min(height)).min(1.0);
+        (width * k, height * k)
+    }
+}
 
 /// How long a recording is kept before it goes to the Trash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +103,7 @@ pub struct Settings {
     pub open_at_login: bool,
 
     pub quality: Quality,
+    pub resolution: Resolution,
     pub frame_rate: u32,
     pub grid: bool,
     pub show_cursor: bool,
@@ -102,6 +121,10 @@ pub struct Settings {
     pub caption_language: CaptionLanguage,
 
     pub announcements: bool,
+    /// Looks for a newer Boncuk once a day.
+    pub updates: bool,
+    /// The person was asked whether sound and video should always open here.
+    pub default_asked: bool,
     pub open_shortcut: String,
     pub record_shortcut: String,
     pub keys: Keys,
@@ -217,6 +240,7 @@ impl Default for Settings {
             sounds: Sounds::default(),
             open_at_login: false,
             quality: Quality::default(),
+            resolution: Resolution::default(),
             frame_rate: 60,
             grid: true,
             show_cursor: true,
@@ -229,6 +253,8 @@ impl Default for Settings {
             start_speed: 1.0,
             caption_language: CaptionLanguage::default(),
             announcements: true,
+            updates: true,
+            default_asked: false,
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
             keys: Keys::default(),
@@ -330,6 +356,15 @@ mod tests {
         assert_eq!((loaded.noise, loaded.grid), (Noise::Medium, false));
         fs::write(&path, "not json").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
+    }
+
+    #[test]
+    fn a_smaller_resolution_keeps_the_shape_and_never_grows() {
+        assert_eq!(Resolution::P1080.fit(3840.0, 2160.0), (1920.0, 1080.0));
+        assert_eq!(Resolution::P720.fit(1000.0, 2000.0), (720.0, 1440.0));
+        assert_eq!(Resolution::P1440.fit(640.0, 480.0), (640.0, 480.0));
+        assert_eq!(Resolution::Full.fit(3456.0, 2234.0), (3456.0, 2234.0));
+        assert!(Settings::default().with("resolution", json!("p1080")).is_ok_and(|s| s.resolution == Resolution::P1080));
     }
 
     #[test]

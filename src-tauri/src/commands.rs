@@ -71,6 +71,9 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         end_story,
         permit,
         permit_documents,
+        make_default,
+        check_update,
+        install_update,
         choose_folder,
         restart,
         quit
@@ -361,11 +364,15 @@ fn set_position(app: Shared, path: PathBuf, seconds: f64) {
     save_map(&file, &all);
 }
 
+/// Where people can buy a coffee. While there is no page, Boncuk says that it is coming.
+pub const COFFEE: Option<&str> = None;
+
 /// Opens one of our own pages in the browser. Pages cannot open anything else.
 #[tauri::command(async)]
 fn link(name: String) {
     match name.as_str() {
         "author" => system::open_link("https://ramazandogna.com"),
+        "coffee" => COFFEE.into_iter().for_each(system::open_link),
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
         _ => {}
     }
@@ -397,6 +404,28 @@ fn restart(app: Shared) {
 #[tauri::command(async)]
 fn permit_documents(app: Shared) -> Answer {
     app.permit_documents()
+}
+
+/// macOS may ask the person once more.
+#[tauri::command(async)]
+fn make_default(app: Shared) -> Answer {
+    app.remember("defaultAsked", true.into());
+    let made = system::open_media_here();
+    app.changed();
+    made
+}
+
+// The updater waits for the network, which the threads of these commands must not do.
+#[tauri::command]
+async fn check_update(app: Shared<'_>) -> Result<&'static str, String> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.check_update_now()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn install_update(app: Shared) {
+    let app = app.inner().clone();
+    std::thread::spawn(move || app.install_update());
 }
 
 #[tauri::command(async)]

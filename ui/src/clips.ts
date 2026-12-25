@@ -1,7 +1,7 @@
 import { call, on, thumbnail, type Clip, type Snapshot } from './api';
 import { escape, hint, sound } from './dom';
 import { icon, type Icon } from './icons';
-import { lower, speak, w, type Word } from './words';
+import { decimal, lower, speak, w, type Word } from './words';
 
 /** The clipboard: a window of its own in the middle of the screen. The search field
  *  always has the keyboard, the arrows choose, and everything can be dragged out. */
@@ -58,7 +58,7 @@ function preview(clip: Clip) {
   const inside = clip.kind === 'text' ? `<pre>${escape(clip.text.trim())}</pre>`
     : url ? `<img src="${url}" alt="" draggable="false">`
       : `<ul>${(clip.kind === 'files' ? clip.paths : []).map(path => `<li>${icon('file')}<span>${escape(name(path))}</span></li>`).join('')}</ul>`;
-  const about = clip.kind === 'text' ? w('clipsLetters', clip.text.length.toLocaleString(app.tongue)) + (clip.text.length === 2000 ? '+' : '')
+  const about = clip.kind === 'text' ? w('clipsLetters', decimal(clip.text.length, 0)) + (clip.text.length === 2000 ? '+' : '')
     : clip.kind === 'picture' ? `${clip.width} × ${clip.height}` : clip.paths.length > 1 ? w('clipsCount', `${clip.paths.length}`) : name(clip.paths[0]);
   return `<div class="see ${clip.kind}${url ? ' img' : ''}" data-id="${clip.id}">${inside}</div>
     <div class="abt"><span>${escape(about)}</span><span>${icon('hand')}${w('clipsDrag')}</span></div>`;

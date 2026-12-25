@@ -3,7 +3,7 @@ import { attempt, call, on, type Device, type Keys, type Kind, type Section, typ
 import { draw, escape, hint, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
 import { permit, permits } from './permits';
-import { speak, speedName, w, type Word } from './words';
+import { LANGUAGES, speak, speedName, w, type Word } from './words';
 
 const SECTIONS: [Section, Icon][] = [
   ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['clipboard', 'clipboard'], ['shortcuts', 'keyboard'], ['about', 'info'],
@@ -58,11 +58,32 @@ const line = (slot: Slot, word: Word, keys: string) =>
 
 const warning = () => problem ? `<small class="warn" role="alert">${problem}</small>` : '';
 
+/** What the last look for an update said. */
+let looked: '' | 'working' | 'none' | 'failed' = '';
+
+/** This version, and the way to a newer one. */
+function version() {
+  const { update } = app;
+  const says = update ? update.loading === null ? w('updateReady', update.version) : w('updateLoading', `${update.loading}`)
+    : looked === 'none' ? w('updateNone') : looked === 'failed' ? w('failed', 'github.com') : '';
+  const button = update ? `<button class="pl d" data-a="update" ${update.loading === null ? '' : 'disabled'}>${w('updateNow')}</button>`
+    : `<button class="pl" data-a="look" ${looked === 'working' ? 'disabled' : ''}>${w('updateCheck')}</button>`;
+  return `<div class="st"><span>Boncuk ${app.version}<small role="status">${says}</small></span>${button}</div>`;
+}
+
+async function look() {
+  looked = 'working';
+  render();
+  const found = await call<'ready' | 'none' | 'failed'>('check_update');
+  looked = found === 'none' ? 'none' : found === 'ready' ? '' : 'failed';
+  await refresh();
+}
+
 const pages: Record<Section, () => string> = {
   general: () => choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
     + toggle('askWhere', w('askWhere'), w('askWhereNote')) + folder('voice', w('voiceFolder')) + folder('screen', w('screenFolder'))
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
-    + choose('language', w('language'), [['system', w('languageSystem')], ['tr', 'Türkçe'], ['en', 'English']])
+    + choose('language', w('language'), [['system', w('languageSystem')], ...LANGUAGES])
     + toggle('openAtLogin', w('openAtLogin'))
     + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}`,
   beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
@@ -71,13 +92,16 @@ const pages: Record<Section, () => string> = {
     + toggle('followPointer', w('followPointer'), w('followNote')) + toggle('breeze', w('breeze'), w('breezeNote'))
     + `<div class="st"><span>${w('quit')}</span><button class="pl" data-a="quit">${w('quitShort')}</button></div>`,
   screenSettings: () => choose('quality', w('quality'), named([['best', 'best'], ['high', 'high'], ['balanced', 'balanced']]))
+    + choose('resolution', w('resolution'), [['full', w('full')], ['p1440', '1440p'], ['p1080', '1080p'], ['p720', '720p']], w('resolutionNote'))
     + choose('frameRate', w('smoothness'), [30, 60, 120].map((f): Choice => [f, w('frames', `${f}`), f === 120 && !app.fastDisplay]), w('fastNote'))
     + countdown() + toggle('grid', w('grid'), w('gridNote')) + toggle('showCursor', w('cursor')),
   voiceSettings: () => choose('microphone', w('microphone'), [['', w('macChoice')], ...devices.map((d): Choice => [d.id, d.name])])
     + choose('noise', w('noise'), named([['off', 'off'], ['light', 'light'], ['medium', 'medium'], ['strong', 'strong'], ['veryStrong', 'veryStrong']]))
     + choose('loudness', w('loudness'), named([['youtube', 'youtube'], ['narration', 'narration'], ['untouched', 'untouched']]))
     + countdown() + toggle('softenPlosives', w('plosives'), w('plosivesNote')),
-  player: () => toggle('digitSeek', w('digits'), w('digitsNote'))
+  player: () => `<div class="st"><span>${w('defaultOpen')}<small>${w('defaultNote')}</small></span>${app.isDefault
+    ? `<span class="ok">${icon('check')}</span>` : `<button class="pl" data-a="default">${w('defaultMake')}</button>`}</div>`
+    + toggle('digitSeek', w('digits'), w('digitsNote'))
     + choose('startSpeed', w('startSpeed'), [.5, 1, 1.25, 1.5, 2].map((s): Choice => [s, speedName(s)]))
     + (app.captions ? choose('captionLanguage', w('captionLanguage'), named([['tr', 'turkish'], ['en', 'english'], ['ja', 'japanese']]), w('captionNote')) : ''),
   clipboard: () => toggle('clipboard', w('clipsKeep'), w('clipsText'))
@@ -92,8 +116,8 @@ const pages: Record<Section, () => string> = {
       + `<div class="st short"><span></span><button class="pl" data-a="usual">${w('keysUsual')}</button></div>`
       + `<h4>${w('keysFixed')}</h4>` + fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${keys}</kbd></div>`).join('');
   },
-  about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')} ${w('coffeeSoon')}</p><button class="pl d" data-a="link" data-v="project">${w('project')}</button></div></div>
-    <div class="st"><span>Boncuk ${app.version}</span><button class="pl" data-a="quit">${w('quit')}</button></div>${toggle('announcements', w('announcements'))}
+  about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')}${app.coffee ? '' : ` ${w('coffeeSoon')}`}</p><button class="pl d" data-a="link" data-v="${app.coffee ? 'coffee' : 'project'}">${w(app.coffee ? 'coffee' : 'project')}</button></div></div>
+    ${version()}${warning()}${toggle('updates', w('updates'), w('updatesNote'))}${toggle('announcements', w('announcements'))}
     <div class="st"><span>${w('madeBy')}<small>Ramazan Doğan</small></span><button class="pl" data-a="story">${w('story')}</button></div>`,
 };
 
@@ -124,6 +148,9 @@ page.addEventListener('click', event => {
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
   else if (a === 'folder') void call('choose_folder', { kind: v });
+  else if (a === 'look') void look();
+  else if (a === 'update') void call('install_update');
+  else if (a === 'default') void call('make_default').then(refresh);
   else if (a === 'clear') void call('remove_clips', { id: null });
   else if (a === 'usual') void set('keys', {});
   else if (a === 'permit') void permit(v!).then(refresh);
@@ -173,6 +200,8 @@ async function refresh() {
 
 export async function start() {
   on('changed', () => void refresh());
+  // Notices belong to the panel, but the update can be started from here.
+  on('notice', ({ name }) => { if (name === 'updateFailed' || name === 'updateBusy') { problem = w(name); render(); } });
   on('section', next => { section = next; render(); });
   section = await call<Section | null>('section') ?? section;
   addEventListener('focus', () => void refresh());
