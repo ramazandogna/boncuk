@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ pub struct App {
     data: PathBuf,
     movies: PathBuf,
     inner: Mutex<Inner>,
+    /// macOS is asking for a permission. Its window is not ours.
+    asking: AtomicBool,
 }
 
 struct Inner {
@@ -153,6 +156,7 @@ impl App {
                 plans: HashMap::new(),
             }),
             data,
+            asking: AtomicBool::new(false),
         });
         tauri.manage(app.clone());
         Stage::build(&handle, &settings)?;
@@ -321,6 +325,50 @@ impl App {
         });
     }
 
+    /// Puts the bead into the menu bar, or hangs it up again.
+    pub fn tuck(self: &Arc<Self>, tucked: bool) {
+        let app = self.clone();
+        std::thread::spawn(move || {
+            app.sound(if tucked { "kapa" } else { "ac" }, 1.0);
+            app.remember("tucked", tucked.into());
+            if tucked {
+                app.close_panel();
+            }
+        });
+    }
+
+    /// Closes the panel when nothing is being recorded.
+    fn close_panel(self: &Arc<Self>) {
+        if self.lock().phase.is_busy() {
+            return;
+        }
+        let app = self.clone();
+        on_stage(&self.handle, move |stage| {
+            if stage.is_open() {
+                stage.close_panel();
+                app.panel_closed();
+            }
+        });
+    }
+
+    /// The person went on with something else. The panel and the settings step aside,
+    /// but never in the middle of a recording, a question or the story.
+    pub fn clicked_outside(self: &Arc<Self>) {
+        if self.lock().phase != Phase::Idle || self.asking.load(Ordering::Relaxed) {
+            return;
+        }
+        let app = self.clone();
+        on_stage(&self.handle, move |stage| {
+            if stage.is_story() || stage.is_choosing_file() {
+                return;
+            }
+            if let Some(settings) = app.handle.get_webview_window("settings") {
+                let _ = settings.close();
+            }
+            app.close_panel();
+        });
+    }
+
     fn panel_opened(self: &Arc<Self>) {
         let app = self.clone();
         std::thread::spawn(move || {
@@ -381,7 +429,7 @@ impl App {
 
     pub fn switch(self: &Arc<Self>, name: &str, on: bool) -> Result<(), String> {
         match name {
-            "useCamera" if on && !Permission::Camera.ask() => {
+            "useCamera" if on && !self.ask_for(Permission::Camera) => {
                 Permission::Camera.open_settings();
                 self.notice("needCamera", "");
                 return Ok(());
@@ -430,7 +478,7 @@ impl App {
         inner.phase = next;
         drop(inner);
         on_stage(&self.handle, move |stage| {
-            stage.bead.set_live(next.is_live());
+            stage.set_live(next.is_live());
             stage.overlays.set_editable(next == Phase::Idle);
         });
         self.changed();
@@ -496,8 +544,15 @@ impl App {
         }
     }
 
+    fn ask_for(&self, permission: Permission) -> bool {
+        self.asking.store(true, Ordering::Relaxed);
+        let granted = permission.ask();
+        self.asking.store(false, Ordering::Relaxed);
+        granted
+    }
+
     fn need(&self, permission: Permission, notice: &str) -> bool {
-        if permission.ask() {
+        if self.ask_for(permission) {
             return true;
         }
         permission.open_settings();
@@ -931,16 +986,7 @@ impl App {
     /// The panel floats above everything, so it steps aside for a window. The bar of a
     /// recording is small and stays.
     fn make_room(self: &Arc<Self>) {
-        if self.lock().phase.is_busy() {
-            return;
-        }
-        let app = self.clone();
-        on_stage(&self.handle, move |stage| {
-            if stage.is_open() {
-                stage.close_panel();
-                app.panel_closed();
-            }
-        });
+        self.close_panel();
     }
 
     pub fn finish_story(self: &Arc<Self>) {

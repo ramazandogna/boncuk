@@ -4,9 +4,9 @@ import { draw, escape, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
 import { speak, speedName, w, type Word } from './words';
 
-type Section = 'general' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
+type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
 const SECTIONS: [Section, Icon][] = [
-  ['general', 'general'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['shortcuts', 'keyboard'], ['about', 'info'],
+  ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['shortcuts', 'keyboard'], ['about', 'info'],
 ];
 
 const page = document.getElementById('page')!;
@@ -16,7 +16,7 @@ let section: Section = 'general';
 let listening: 'openShortcut' | 'recordShortcut' | null = null;
 let problem = '';
 
-type Choice = [value: string | number, label: string, disabled?: boolean];
+type Choice = [value: string | number | boolean, label: string, disabled?: boolean];
 
 const row = (label: string, note: string, control: string) =>
   `<label class="st"><span>${label}${note ? `<small>${note}</small>` : ''}</span>${control}</label>`;
@@ -29,17 +29,25 @@ const choose = (key: keyof Settings, label: string, choices: Choice[], note = ''
 const toggle = (key: keyof Settings, label: string, note = '') =>
   `<button class="st" role="switch" aria-checked="${!!app.settings[key]}" data-a="toggle" data-v="${key}"><span>${label}${note ? `<small>${note}</small>` : ''}</span><i class="sw"></i></button>`;
 
+/** A few choices, all of them in sight. */
+const pick = (key: keyof Settings, label: string, choices: Choice[], note = '') =>
+  `<div class="st pick"><span id="l-${key}">${label}${note ? `<small>${note}</small>` : ''}</span><div class="seg" role="group" aria-labelledby="l-${key}">${choices.map(([value, text, off]) =>
+    `<button data-a="pick" data-key="${key}" data-v='${escape(JSON.stringify(value))}' aria-pressed="${value === app.settings[key]}" ${off ? 'disabled' : ''}>${text}</button>`).join('')}</div></div>`;
+
 const named = (values: [string, Word][]): Choice[] => values.map(([value, word]) => [value, w(word)]);
 
 /** `ctrl+alt+KeyB` as people know it: ⌃⌥B. */
 const keysName = (keys: string) => keys.split('+').map(k => ({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')).join('');
 
 const pages: Record<Section, () => string> = {
-  general: () => choose('place', w('place'), [['left', w('placeLeft')], ['notch', w('placeNotch')], ['right', w('placeRight')]], app.notch || app.settings.place !== 'notch' ? '' : w('noNotch'))
-    + choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
+  general: () => choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
     + choose('language', w('language'), [['system', w('languageSystem')], ['tr', 'Türkçe'], ['en', 'English']])
     + toggle('openAtLogin', w('openAtLogin')),
+  beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
+    + pick('place', w('place'), [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]], app.notch ? '' : w('noNotch'))
+    + pick('beadSize', w('size'), [['small', w('sizeSmall')], ['normal', w('sizeNormal')], ['large', w('sizeLarge')]])
+    + toggle('followPointer', w('followPointer'), w('followNote')) + toggle('breeze', w('breeze'), w('breezeNote')),
   screenSettings: () => choose('quality', w('quality'), named([['best', 'best'], ['high', 'high'], ['balanced', 'balanced']]))
     + choose('frameRate', w('smoothness'), [30, 60, 120].map((f): Choice => [f, w('frames', `${f}`), f === 120 && !app.fastDisplay]), w('fastNote'))
     + toggle('grid', w('grid'), w('gridNote')) + toggle('showCursor', w('cursor')),
@@ -82,9 +90,10 @@ async function set(key: string, value: unknown) {
 const close = () => { sound('kapa'); void getCurrentWindow().close(); };
 
 page.addEventListener('click', event => {
-  const { a, v = '' } = (event.target as Element).closest<HTMLElement>('[data-a]')?.dataset ?? {};
+  const { a, v = '', key = '' } = (event.target as Element).closest<HTMLElement>('[data-a]')?.dataset ?? {};
   if (a === 'close') close();
   else if (a === 'section') { section = v as Section; listening = null; problem = ''; sound('tik'); render(); }
+  else if (a === 'pick') void set(key, JSON.parse(v));
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
   else if (a === 'link') void call('link', { name: v });

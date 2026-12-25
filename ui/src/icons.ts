@@ -18,6 +18,7 @@ export const eye = (state: Eye) => `<svg viewBox="0 0 100 100" aria-hidden="true
 export const coffee = '<svg viewBox="0 0 110 110" aria-hidden="true"><path d="M54 4C82 2 105 24 106 53C107 83 85 106 56 107C27 107.500 4 86 4 57C4 28 26 6 54 4z" fill="#1238b0"/><path d="M14 41C18 25 30 14 45 11" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" opacity=".8"/><circle cx="55" cy="56" r="38" fill="#fff"/><circle cx="55" cy="56" r="31" fill="#4aa9e4"/><path d="M74 40 86 30a5.500 5.500 0 0 1 8 8L82 49" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><circle cx="56.500" cy="58" r="24.500" fill="#0b1433" opacity=".16"/><circle cx="55" cy="56" r="24" fill="#fff"/><circle cx="55" cy="56" r="20" fill="#8a5a36"/><path d="M55 38.500a17.500 17.500 0 1 1-12 30.200C47 66 45 61 49 58C54 54 47 47 55 38.500z" fill="#2a130a"/><circle cx="46" cy="49" r="1.800" fill="#c79566"/><circle cx="43.500" cy="54.500" r="1.200" fill="#c79566"/></svg>';
 
 const drawings = {
+  bead: '<path d="M12 3v4"/><circle cx="12" cy="14" r="7"/><circle cx="12" cy="14" r="2.6"/>',
   full: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3M15 20h3a2 2 0 0 0 2-2v-3"/>',
   unfull: '<path d="M4 9h3a2 2 0 0 0 2-2V4M20 9h-3a2 2 0 0 1-2-2V4M4 15h3a2 2 0 0 1 2 2v3M20 15h-3a2 2 0 0 0-2 2v3"/>',
   minus: '<path d="M6 12h12"/>',

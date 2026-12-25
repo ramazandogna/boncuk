@@ -6,12 +6,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 
-use boncuk_core::settings::{Place, Settings, Sounds};
+use boncuk_core::settings::{BeadSize, Place, Settings, Sounds};
 use boncuk_mac::bead::{Bead, Hang};
 use boncuk_mac::host::Host;
+use boncuk_mac::menu::MenuIcon;
 use boncuk_mac::overlay::{Overlays, Which};
 use boncuk_mac::picker::Picker;
 use boncuk_mac::view::{Desk, rect};
+use boncuk_mac::watch::{Seen, Watch};
 use boncuk_mac::{bead, overlay, system};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -23,8 +25,8 @@ use crate::app::App;
 /// Clear room around the page, for shadows. Also in `ui/src/panel.css`.
 const AROUND: f64 = 24.0;
 const PANEL: f64 = 344.0;
-/// From the menu bar to the panel, just under the bead.
-const BELOW: f64 = 94.0;
+/// Between the bead and the panel.
+const GAP: f64 = 13.0;
 const STORY: Hang = Hang { x: 0.0, cord: 70.0, size: 1.5 };
 
 thread_local! {
@@ -39,7 +41,11 @@ pub struct Stage {
     host: RefCell<Option<Host>>,
     pub picker: RefCell<Option<Rc<Picker>>>,
     desk: Cell<Desk>,
-    place: Cell<Place>,
+    place: Cell<(Place, BeadSize)>,
+    /// The bead as an icon in the menu bar, while it is put away.
+    icon: RefCell<Option<MenuIcon>>,
+    breeze: Cell<bool>,
+    _watch: Watch,
     story: Cell<bool>,
     width: Cell<f64>,
 }
@@ -69,10 +75,11 @@ impl Stage {
         let mtm = MainThreadMarker::new().ok_or("setup runs on the main thread")?;
         let desk = Desk::find(mtm).ok_or("no display")?;
         let story = !settings.story_seen;
-        let hang = if story { Hang { x: desk.frame.size.width / 2.0, ..STORY } } else { hang(desk, settings.place) };
+        let hang =
+            if story { Hang { x: desk.frame.size.width / 2.0, ..STORY } } else { hang(desk, settings.place, settings.bead_size) };
 
         let app = App::of(handle);
-        let (click, drop, knock) = (app.clone(), app.clone(), app.clone());
+        let (click, drop, knock, tuck) = (app.clone(), app.clone(), app.clone(), app.clone());
         let bead = Bead::new(
             mtm,
             desk,
@@ -81,6 +88,7 @@ impl Stage {
                 click: Box::new(move || click.toggle_panel()),
                 drop: Box::new(move |path| drop.open_player(path)),
                 knock: Box::new(move |volume| knock.sound("carp", volume)),
+                tuck: Box::new(move || tuck.tuck(true)),
             },
         );
         let (moved, shape, grid, choose, snapped, key) =
@@ -111,6 +119,11 @@ impl Stage {
         );
         overlays.set_spot(Which::Camera, settings.camera_spot);
         overlays.set_spot(Which::Picture, settings.picture_spot);
+        let (eye, outside) = (bead.clone(), app.clone());
+        let watch = Watch::new(mtm, move |seen| match seen {
+            Seen::Pointer(at) => eye.look(at),
+            Seen::Outside => outside.clicked_outside(),
+        });
         let stage = Rc::new(Self {
             mtm,
             handle: handle.clone(),
@@ -119,7 +132,10 @@ impl Stage {
             host: RefCell::default(),
             picker: RefCell::default(),
             desk: Cell::new(desk),
-            place: Cell::new(settings.place),
+            place: Cell::new((settings.place, settings.bead_size)),
+            icon: RefCell::default(),
+            breeze: Cell::default(),
+            _watch: watch,
             story: Cell::new(story),
             width: Cell::new(PANEL),
         });
@@ -135,8 +151,34 @@ impl Stage {
         self.overlays.set_words(tongue);
         self.overlays.set_shape(settings.shape);
         self.overlays.set_grid(settings.grid);
-        if self.place.replace(settings.place) != settings.place && !self.story.get() {
+        self.bead.set_follows(settings.follow_pointer);
+        if self.breeze.replace(settings.breeze) != settings.breeze {
+            self.bead.set_breeze(settings.breeze);
+        }
+        let place = (settings.place, settings.bead_size);
+        if self.place.replace(place) != place && !self.story.get() {
             self.settle();
+        }
+        self.show_icon(settings.tucked && !self.story.get(), tongue.tucked());
+    }
+
+    /// Either the bead hangs on the screen, or its icon is in the menu bar.
+    fn show_icon(&self, tucked: bool, label: &str) {
+        let mut icon = self.icon.borrow_mut();
+        if tucked && icon.is_none() {
+            let app = App::of(&self.handle);
+            *icon = Some(MenuIcon::new(self.mtm, label, move || app.tuck(false)));
+        } else if !tucked {
+            icon.take();
+        }
+        self.bead.set_shown(!tucked);
+    }
+
+    /// The red pupil, on the glass or on the icon.
+    pub fn set_live(&self, live: bool) {
+        self.bead.set_live(live);
+        if let Some(icon) = &*self.icon.borrow() {
+            icon.set_live(live);
         }
     }
 
@@ -149,12 +191,24 @@ impl Stage {
         let Some(desk) = Desk::find(self.mtm) else { return };
         self.desk.set(desk);
         let story = Hang { x: desk.frame.size.width / 2.0, ..STORY };
-        self.bead.hang(desk, if self.story.get() { story } else { hang(desk, self.place.get()) });
+        self.bead.hang(desk, if self.story.get() { story } else { self.hang(desk) });
         self.overlays.set_desk(desk);
         self.place_panel();
     }
 
+    fn hang(&self, desk: Desk) -> Hang {
+        let (place, size) = self.place.get();
+        hang(desk, place, size)
+    }
+
+    pub fn is_story(&self) -> bool {
+        self.story.get()
+    }
+
     pub fn set_story(&self, on: bool) {
+        if on {
+            self.show_icon(false, "");
+        }
         self.story.set(on);
         self.settle();
     }
@@ -164,8 +218,11 @@ impl Stage {
         let Some(host) = &*host else { return };
         let desk = self.desk.get();
         let width = self.width.get();
-        let (x, top) =
-            if self.story.get() { (desk.frame.size.width / 2.0, 250.0) } else { (hang(desk, self.place.get()).x, BELOW) };
+        let (x, top) = if self.story.get() {
+            (desk.frame.size.width / 2.0, 250.0)
+        } else {
+            (self.hang(desk).x, self.hang(desk).bottom() + GAP)
+        };
         let half = width / 2.0;
         let x = x.min(desk.frame.size.width - half - 16.0).max(half + 16.0) - half;
         host.move_to(desk.frame.origin.x + x - AROUND, desk.frame.origin.y + desk.bar + top - AROUND);
@@ -271,6 +328,11 @@ impl Stage {
         }
     }
 
+    /// macOS shows its own window for choosing a file.
+    pub fn is_choosing_file(&self) -> bool {
+        objc2_app_kit::NSApplication::sharedApplication(self.mtm).modalWindow().is_some()
+    }
+
     pub fn choose_file(&self, only_pictures: bool) -> Option<PathBuf> {
         overlay::choose_file(self.mtm, only_pictures)
     }
@@ -280,7 +342,7 @@ impl Stage {
     }
 }
 
-fn hang(desk: Desk, place: Place) -> Hang {
+fn hang(desk: Desk, place: Place, size: BeadSize) -> Hang {
     let width = desk.frame.size.width;
     let side = (width * 0.18).max(120.0);
     let x = match place {
@@ -290,7 +352,7 @@ fn hang(desk: Desk, place: Place) -> Hang {
     };
     // Without a notch there is nothing in the middle to hang from.
     let x = if place == Place::Notch && !desk.notch { width - side } else { x };
-    Hang { x, cord: Hang::CORD, size: Hang::SMALL }
+    Hang::new(x, size)
 }
 
 static SOUNDS: [(&str, &[u8]); 9] = [

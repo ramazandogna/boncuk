@@ -11,7 +11,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CFBoolean, CFString, CGPoint, CGRect, CGSize, kCFBooleanTrue};
 use objc2_foundation::*;
 use objc2_quartz_core::{CADisplayLink, CALayer, CATransaction};
 
@@ -50,6 +50,38 @@ pub fn at_once(change: impl FnOnce()) {
     CATransaction::setDisableActions(true);
     change();
     CATransaction::commit();
+}
+
+/// Changes layers over a short time.
+pub fn gently(seconds: f64, change: impl FnOnce()) {
+    CATransaction::begin();
+    CATransaction::setAnimationDuration(if reduce_motion() { 0.0 } else { seconds });
+    change();
+    CATransaction::commit();
+}
+
+/// Lets us change the cursor over our own windows while another app is in front.
+/// macOS has no public way for an app that never comes to the front, and without it
+/// the bead feels dead. When the function is missing, only the cursor stays as it is.
+pub fn cursor_in_background() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        type Connection = unsafe extern "C" fn() -> i32;
+        type SetProperty = unsafe extern "C" fn(i32, i32, *const CFString, *const CFBoolean) -> i32;
+        // SAFETY: both have had these types since Mac OS X 10.5, and are looked up by name.
+        unsafe {
+            let connection = libc::dlsym(libc::RTLD_DEFAULT, c"CGSMainConnectionID".as_ptr());
+            let set = libc::dlsym(libc::RTLD_DEFAULT, c"CGSSetConnectionProperty".as_ptr());
+            let Some(yes) = kCFBooleanTrue else { return };
+            if connection.is_null() || set.is_null() {
+                return;
+            }
+            let connection = std::mem::transmute::<*mut libc::c_void, Connection>(connection)();
+            let set = std::mem::transmute::<*mut libc::c_void, SetProperty>(set);
+            let name = CFString::from_static_str("SetsCursorInBackground");
+            set(connection, connection, &raw const *name, yes);
+        }
+    });
 }
 
 pub fn reduce_motion() -> bool {
@@ -375,7 +407,11 @@ pub fn after(delay: Duration, work: impl FnOnce() + 'static) {
             work();
         }
     });
-    unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(delay.as_secs_f64(), false, &block) };
+    let timer = unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(delay.as_secs_f64(), false, &block) };
+    // A long wait may end together with something else the Mac wakes up for.
+    if delay.as_secs() > 10 {
+        timer.setTolerance(10.0);
+    }
 }
 
 /// A picture from SVG text. macOS draws it sharp at any size.

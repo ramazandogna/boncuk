@@ -18,6 +18,7 @@ macro_rules! words {
 
 words! {
     bead: "Boncuk: paneli aç veya kapat", "Boncuk: open or close the panel";
+    tucked: "Boncuk: yerine as", "Boncuk: hang the bead";
     camera: "Kamera, ok tuşlarıyla taşınır", "Camera, moves with the arrow keys";
     picture: "Görsel, ok tuşlarıyla taşınır", "Picture, moves with the arrow keys";
     circle: "Daire", "Circle";

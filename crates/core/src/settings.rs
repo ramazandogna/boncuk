@@ -20,6 +20,7 @@ choices!(
     Language { System, Tr, En }
 );
 choices!(Place { Notch, Left, Right });
+choices!(BeadSize { Normal, Small, Large });
 choices!(Sounds { Quiet, Off, Normal });
 choices!(Quality { High, Best, Balanced });
 choices!(Noise { Medium, Off, Light, Strong, VeryStrong });
@@ -74,6 +75,11 @@ pub struct Spot {
 pub struct Settings {
     pub language: Language,
     pub place: Place,
+    pub bead_size: BeadSize,
+    /// The bead waits as an icon in the menu bar.
+    pub tucked: bool,
+    pub follow_pointer: bool,
+    pub breeze: bool,
     pub keep_hours: KeepHours,
     pub sounds: Sounds,
     pub open_at_login: bool,
@@ -119,6 +125,10 @@ impl Default for Settings {
         Self {
             language: Language::default(),
             place: Place::default(),
+            bead_size: BeadSize::default(),
+            tucked: false,
+            follow_pointer: true,
+            breeze: true,
             keep_hours: KeepHours::default(),
             sounds: Sounds::default(),
             open_at_login: false,

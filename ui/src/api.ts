@@ -11,6 +11,10 @@ export type Level = 'same' | 'close' | 'share';
 export interface Settings {
   language: 'system' | 'tr' | 'en';
   place: Place;
+  beadSize: 'small' | 'normal' | 'large';
+  tucked: boolean;
+  followPointer: boolean;
+  breeze: boolean;
   keepHours: number;
   sounds: 'off' | 'quiet' | 'normal';
   openAtLogin: boolean;

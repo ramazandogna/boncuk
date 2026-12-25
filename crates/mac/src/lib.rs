@@ -5,6 +5,7 @@ pub mod captions;
 pub mod capture;
 pub mod host;
 pub mod media;
+pub mod menu;
 pub mod microphone;
 pub mod overlay;
 pub mod picker;
@@ -15,6 +16,7 @@ pub mod shrink;
 pub mod system;
 pub mod view;
 pub mod voice;
+pub mod watch;
 
 mod ffi;
 
