@@ -49,6 +49,9 @@ export type Grant = 'granted' | 'unasked' | 'denied';
 
 export type Keys = Record<'record' | 'pause' | 'back' | 'listen' | 'undo' | 'microphone' | 'macSound' | 'camera' | 'picture', string>;
 
+/** The pages of the settings. */
+export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
+
 export interface Device { id: string; name: string }
 
 export interface Snapshot {
@@ -93,6 +96,7 @@ interface Events {
   count: number;
   /** The bar where speaking goes on. */
   head: number;
+  section: Section;
   level: number;
   progress: number;
   key: string;

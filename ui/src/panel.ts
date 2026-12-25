@@ -1,4 +1,4 @@
-import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Snapshot } from './api';
+import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Section, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, type Eye, type Icon } from './icons';
 import { complete, permits } from './permits';
@@ -63,8 +63,13 @@ const nav = (off = false) => `<div class="nv"${off ? ' inert style="opacity:.4"'
     `<button data-a="tab" data-v="${t}" ${keyed(`⌘+${i + 1}`)} aria-pressed="${tab === t}">${w(t)}</button>`).join('')
 }</div><div class="sr one gl" data-glass><button data-a="settings" ${keyed('⌘+,')} aria-label="${w('settings')}">${icon('settings')}</button></div></div>`;
 
+/** The settings that belong to each tab. */
+const SETTINGS: Record<Tab, [section: Section, word: Word]> = {
+  screen: ['screenSettings', 'toScreenSettings'], voice: ['voiceSettings', 'toVoiceSettings'], library: ['general', 'toLibrarySettings'],
+};
+
 const footer = () => phase() === 'confirming' ? '' :
-  `<div class="fo"><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>`;
+  `<div class="fo"><button data-a="settings" data-v="${SETTINGS[tab][0]}">${icon('settings')}${w(SETTINGS[tab][1])}</button><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>`;
 
 const card = (content: string) => `${nav()}<div class="p gl sb2" data-glass>${content}${footer()}</div>`;
 
@@ -140,7 +145,7 @@ function voicePage() {
       ? `<span role="status">${take.message}</span><button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>`
       : `<span>${clock(head / RATE)}</span>${app.voice.canUndo && !speaking ? `<button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>` : ''}<span>${clock(n / RATE)}</span>`}</div>
     <div class="iki go"><button class="pl" data-a="back" ${keyed(app.settings.keys.back)} ${ask || working || !head ? 'disabled' : ''}>${icon('back')}${w('tenBack')} ${hint(app.settings.keys.back)}</button>
-      <button class="pl" data-a="flip" ${keyed(app.settings.keys.pause)} ${ask || working ? 'disabled' : ''}>${icon(speaking ? 'pause' : 'microphone')}${w(speaking ? 'pause' : 'goOnShort')} ${hint(app.settings.keys.pause)}</button></div></div>`;
+      <button class="pl" data-a="flip" ${keyed(app.settings.keys.pause)} ${ask || working ? 'disabled' : ''}>${icon(speaking ? 'pause' : 'microphone')}${w(speaking ? 'pause' : 'goOnShort')} ${hint(app.settings.keys.pause)}</button></div>${speaking || working ? '' : footer()}</div>`;
 }
 
 function wave() {
@@ -448,7 +453,7 @@ const actions: Record<string, (value: string) => unknown> = {
   copy: path => call('copy', { path }),
   remove: path => call('remove', { path }),
   choose: () => call('choose'),
-  settings: () => call('settings'),
+  settings: section => call('settings', { section: section || null }),
   coffee() { sound('sec'); say(w('coffeeSoon')); },
   link: name => call('link', { name }),
   async permit(value) {

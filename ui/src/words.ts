@@ -96,6 +96,9 @@ const tr = {
   keysNeedCommand: "⌘ ile bir harf seçin",
   tenBack: "10 sn geri",
   goOnShort: "Sürdür",
+  toScreenSettings: "Ekran ayarları",
+  toVoiceSettings: "Ses ayarları",
+  toLibrarySettings: "Kayıt ayarları",
 };
 
 const en: typeof tr = {
@@ -196,6 +199,9 @@ const en: typeof tr = {
   keysNeedCommand: "Choose a letter with ⌘",
   tenBack: "10 s back",
   goOnShort: "Go on",
+  toScreenSettings: "Screen settings",
+  toVoiceSettings: "Voice settings",
+  toLibrarySettings: "Library settings",
 };
 
 export type Word = keyof typeof tr;

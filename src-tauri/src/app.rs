@@ -22,7 +22,7 @@ use boncuk_mac::system::{self, Grant, Permission};
 use boncuk_mac::view::Desk as Display;
 use boncuk_mac::voice::Voice;
 use boncuk_mac::{media, session};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
@@ -65,9 +65,21 @@ struct Inner {
     has_picture: bool,
     /// What the panel should do as soon as its page is ready.
     waiting: Option<&'static str>,
+    /// Where the settings window opens.
+    section: Option<Section>,
     disk_warned: bool,
     open_files: HashMap<String, PathBuf>,
     plans: HashMap<PathBuf, Plan>,
+}
+
+/// A page of the settings that a tab of the panel leads to.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Section {
+    General,
+    ScreenSettings,
+    VoiceSettings,
+    Clipboard,
 }
 
 #[derive(Serialize)]
@@ -166,6 +178,7 @@ impl App {
                 playback: None,
                 has_picture: false,
                 waiting: None,
+                section: None,
                 disk_warned: false,
                 open_files: HashMap::new(),
                 plans: HashMap::new(),
@@ -1097,13 +1110,23 @@ impl App {
         self.lock().plans.insert(path, plan);
     }
 
-    pub fn open_settings(self: &Arc<Self>) {
+    /// Opens the settings, at the pages for one tab of the panel when it is given.
+    pub fn open_settings(self: &Arc<Self>, section: Option<Section>) {
         self.sound("ac", 1.0);
         if let Some(window) = self.handle.get_webview_window("settings") {
+            if let Some(section) = section {
+                let _ = window.emit("section", section);
+            }
             let _ = window.set_focus();
             return self.make_room();
         }
+        self.lock().section = section;
         self.make_window("settings", "Boncuk", 700.0, 480.0, false);
+    }
+
+    /// Asked once by the page of the settings window.
+    pub fn section(&self) -> Option<Section> {
+        self.lock().section.take()
     }
 
     fn make_window(self: &Arc<Self>, name: &'static str, title: &str, width: f64, height: f64, resizable: bool) {

@@ -1,11 +1,10 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { attempt, call, on, type Device, type Keys, type Settings, type Snapshot } from './api';
+import { attempt, call, on, type Device, type Keys, type Section, type Settings, type Snapshot } from './api';
 import { draw, escape, hint, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
 import { permits } from './permits';
 import { speak, speedName, w, type Word } from './words';
 
-type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
 const SECTIONS: [Section, Icon][] = [
   ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['shortcuts', 'keyboard'], ['about', 'info'],
 ];
@@ -158,6 +157,8 @@ async function refresh() {
 
 export async function start() {
   on('changed', () => void refresh());
+  on('section', next => { section = next; render(); });
+  section = await call<Section | null>('section') ?? section;
   addEventListener('focus', () => void refresh());
   await refresh();
   devices = await call<Device[]>('microphones') ?? [];

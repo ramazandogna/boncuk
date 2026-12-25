@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Invoke, Response};
 use tauri::{Emitter, State};
 
-use crate::app::{App, Snapshot, tongue};
+use crate::app::{App, Section, Snapshot, tongue};
 use crate::library::Entry;
 use crate::stage::{ask_stage, on_stage};
 
@@ -51,6 +51,7 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         remove,
         reveal,
         settings,
+        section,
         player_file,
         waveform,
         plan,
@@ -214,8 +215,13 @@ fn reveal(path: PathBuf) {
 }
 
 #[tauri::command(async)]
-fn settings(app: Shared) {
-    app.open_settings();
+fn settings(app: Shared, section: Option<Section>) {
+    app.open_settings(section);
+}
+
+#[tauri::command(async)]
+fn section(app: Shared) -> Option<Section> {
+    app.section()
 }
 
 #[tauri::command(async)]
