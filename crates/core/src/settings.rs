@@ -1,0 +1,230 @@
+//! Everything the person can choose, saved as one small file.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+macro_rules! choices {
+    ($(#[$meta:meta])* $name:ident { $first:ident $(, $other:ident)* $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        pub enum $name { #[default] $first $(, $other)* }
+    };
+}
+
+choices!(
+    /** `System` follows the Mac's language. */
+    Language { System, Tr, En }
+);
+choices!(Place { Notch, Left, Right });
+choices!(Sounds { Quiet, Off, Normal });
+choices!(Quality { High, Best, Balanced });
+choices!(Noise { Medium, Off, Light, Strong, VeryStrong });
+choices!(Loudness { Youtube, Narration, Untouched });
+choices!(CaptionLanguage { Tr, En, Ja });
+choices!(Shape { Circle, Square, Portrait, Wide });
+choices!(Area { Display, Window, Region });
+
+/// How long a recording is kept before it goes to the Trash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+pub struct KeepHours(u32);
+
+impl KeepHours {
+    pub const ALWAYS: Self = Self(0);
+    pub const CHOICES: [u32; 9] = [0, 2, 5, 8, 12, 16, 24, 48, 168];
+
+    pub fn seconds(self) -> Option<u64> {
+        (self.0 != 0).then_some(self.0 as u64 * 3600)
+    }
+}
+
+impl Default for KeepHours {
+    fn default() -> Self {
+        Self(168)
+    }
+}
+
+impl TryFrom<u32> for KeepHours {
+    type Error = String;
+    fn try_from(hours: u32) -> Result<Self, String> {
+        if Self::CHOICES.contains(&hours) { Ok(Self(hours)) } else { Err(format!("{hours} hours is not a choice")) }
+    }
+}
+
+impl From<KeepHours> for u32 {
+    fn from(keep: KeepHours) -> u32 {
+        keep.0
+    }
+}
+
+/// Where a camera or picture window was left: centre and width as fractions of the display.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spot {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub language: Language,
+    pub place: Place,
+    pub keep_hours: KeepHours,
+    pub sounds: Sounds,
+    pub open_at_login: bool,
+
+    pub quality: Quality,
+    pub frame_rate: u32,
+    pub grid: bool,
+    pub show_cursor: bool,
+
+    /// `None` follows the Mac's own choice of microphone.
+    pub microphone: Option<String>,
+    pub noise: Noise,
+    pub loudness: Loudness,
+    pub soften_plosives: bool,
+
+    pub digit_seek: bool,
+    pub start_speed: f64,
+    pub caption_language: CaptionLanguage,
+
+    pub announcements: bool,
+    pub open_shortcut: String,
+    pub record_shortcut: String,
+    pub story_seen: bool,
+
+    /// Switches of the panel, remembered between recordings.
+    pub use_microphone: bool,
+    pub use_mac_sound: bool,
+    pub use_camera: bool,
+    pub use_picture: bool,
+    pub shape: Shape,
+    pub camera_spot: Option<Spot>,
+    pub picture_spot: Option<Spot>,
+    pub picture: Option<String>,
+
+    /// Seconds since 1970 of the last daily check.
+    pub last_check: u64,
+    pub last_announcement: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: Language::default(),
+            place: Place::default(),
+            keep_hours: KeepHours::default(),
+            sounds: Sounds::default(),
+            open_at_login: false,
+            quality: Quality::default(),
+            frame_rate: 60,
+            grid: true,
+            show_cursor: true,
+            microphone: None,
+            noise: Noise::default(),
+            loudness: Loudness::default(),
+            soften_plosives: true,
+            digit_seek: true,
+            start_speed: 1.0,
+            caption_language: CaptionLanguage::default(),
+            announcements: true,
+            open_shortcut: "ctrl+alt+KeyB".into(),
+            record_shortcut: "ctrl+alt+KeyR".into(),
+            story_seen: false,
+            use_microphone: true,
+            use_mac_sound: false,
+            use_camera: false,
+            use_picture: false,
+            shape: Shape::default(),
+            camera_spot: None,
+            picture_spot: None,
+            picture: None,
+            last_check: 0,
+            last_announcement: String::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// Reads the file. One value that this version does not know falls back to its
+    /// default and leaves the others alone.
+    pub fn load(path: &Path) -> Self {
+        let Ok(text) = fs::read_to_string(path) else { return Self::default() };
+        let Ok(serde_json::Value::Object(saved)) = serde_json::from_str(&text) else { return Self::default() };
+        let mut settings = Self::default();
+        for (key, value) in saved {
+            if let Ok(next) = settings.with(&key, value) {
+                settings = next;
+            }
+        }
+        settings
+    }
+
+    /// A copy with one value changed, checked by its type.
+    pub fn with(&self, key: &str, value: serde_json::Value) -> Result<Self, String> {
+        let serde_json::Value::Object(mut all) = serde_json::to_value(self).map_err(|e| e.to_string())? else {
+            unreachable!("settings are an object")
+        };
+        match all.get_mut(key) {
+            Some(slot) => *slot = value,
+            None => return Err(format!("no setting called {key}")),
+        }
+        let next: Self = serde_json::from_value(all.into()).map_err(|e| e.to_string())?;
+        if ![30, 60, 120].contains(&next.frame_rate) || !(0.5..=2.0).contains(&next.start_speed) {
+            return Err(format!("{key} is out of range"));
+        }
+        Ok(next)
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        write_atomically(path, &serde_json::to_vec_pretty(self)?)
+    }
+}
+
+/// Writes beside the file and renames, so a crash leaves the old or the new one.
+pub fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let draft = path.with_extension("draft");
+    let mut file = fs::File::create(&draft)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(&draft, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn survives_a_round_trip_and_unknown_values() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("deep/settings.json");
+        assert_eq!(Settings::load(&path), Settings::default());
+        let changed = Settings::default().with("keepHours", json!(24)).unwrap().with("noise", json!("strong")).unwrap();
+        changed.save(&path).unwrap();
+        assert_eq!(Settings::load(&path), changed);
+
+        fs::write(&path, r#"{"noise":"from the future","grid":false,"gone":1}"#).unwrap();
+        let loaded = Settings::load(&path);
+        assert_eq!((loaded.noise, loaded.grid), (Noise::Medium, false));
+        fs::write(&path, "not json").unwrap();
+        assert_eq!(Settings::load(&path), Settings::default());
+    }
+
+    #[test]
+    fn refuses_what_is_not_a_choice() {
+        let s = Settings::default();
+        assert!(s.with("keepHours", json!(3)).is_err());
+        assert!(s.with("frameRate", json!(240)).is_err());
+        assert!(s.with("nothing", json!(1)).is_err());
+        assert_eq!(KeepHours::ALWAYS.seconds(), None);
+    }
+}
