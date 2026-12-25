@@ -40,7 +40,17 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 ## 6. Shrink
 - [x] Video with checked quality, sound, pictures
 
-## 7. Release
+## 7. Feel, keys and clipboard
+Written, compiled and tested without a screen: unit tests, and the pages in a headless browser. None of it has been used in the running app yet.
+- [ ] Gaze, hover, breeze, three sizes, menu bar icon
+- [ ] A click somewhere else closes the panel and the settings
+- [ ] Permissions during setup
+- [ ] One picker for display, window and area, with several displays
+- [ ] Countdown on the bead
+- [ ] Ten seconds back, go on, keys that can be changed
+- [ ] Clipboard with text, pictures and files
+
+## 8. Release
 - [x] English and Turkish
 - [ ] VoiceOver, Reduce Motion (written, not tried)
 - [ ] Announcements (written, not tried against the published file)

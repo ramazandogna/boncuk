@@ -49,12 +49,18 @@ scripts/           trying the real app without a person at the mouse
 
 1. **The original is never changed.** A take is a list of parts pointing into raw audio. Record over, cut and undo only change the list. Filters run on export.
 2. **Write to disk as you go.** Video is written in fragments, audio in chunks. A crash loses seconds, not the recording.
-3. **One state machine.** `idle → confirming → recording ⇄ paused → finishing → idle`. The panel, the bead and the shortcuts all read it. No view keeps its own copy.
+3. **One state machine.** `idle → confirming → starting → recording ⇄ paused → finishing → idle`. The panel, the bead and the shortcuts all read it. No view keeps its own copy.
 4. **Our windows stay out.** The capture filter excludes the app and lists the camera and picture windows as exceptions. A window opened later is out until the filter is updated, so a mistake hides a window and never leaks one.
 5. **The start sound ends before the microphone opens.**
-6. **Nothing runs at rest.** No timers, no render loop, no polling. Target: 0% CPU with the panel closed.
+6. **Nothing runs at rest.** No render loop, and no polling with two exceptions that people can turn off. Target: 0% CPU with the panel closed.
+   - The breeze is one timer that fires after 50 to 180 seconds, with a wide tolerance. It draws for a moment and stops.
+   - The clipboard history looks at the change count once a second, because macOS tells nobody when something is copied. It is off by default. Measured on the same Mac over 30 seconds: 0.0075% of one core.
+   - The gaze is not a timer. It reacts to pointer events, and costs nothing while the pointer rests.
 7. **The network is used for two things:** the daily update check and the announcements file.
-8. **Deleting means the Trash.**
+8. **Deleting means the Trash.** Clips of the clipboard history are the exception: they are deleted.
+9. **A start can be taken back.** Choosing on the screen and the countdown happen in `starting`. Each start has a number, so a countdown that was cancelled cannot start a newer recording.
+
+One private call is used: `CGSSetConnectionProperty`, so that the cursor can change over the bead while another app is in front. It is looked up when it runs. If macOS drops it, only the cursor stays as it was.
 
 ## Proven by experiment
 

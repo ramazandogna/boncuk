@@ -63,8 +63,11 @@ The browser keeps some ⌘ shortcuts for itself. In the prototype, use ⌃ inste
 |---|---|
 | ⌘R · ⌘P | Start or stop · pause |
 | ⌘M ⌘S ⌘K ⌘G | Microphone, Mac sound, camera, picture |
-| ⌃⌥B · ⌃⌥R | Open Boncuk · start or stop, from any app |
+| ⌘J | Ten seconds back in a voice recording |
+| ⌃⌥B · ⌃⌥R · ⌃⌥V | Open Boncuk · start or stop · clipboard, from any app |
 | Space · ⌃⌘F | Play · full screen |
+
+The keys can be changed in the settings.
 
 ## Built with
 

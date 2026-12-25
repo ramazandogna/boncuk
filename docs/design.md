@@ -13,7 +13,7 @@ A *nazar boncuğu* is a glass eye against the evil eye. It hangs in the place pe
 3. **Starting asks, stopping does not.**
 4. **Say what will happen.** "Record over from here?" and not "Are you sure?".
 5. **Nothing jumps.** The panel keeps its height between tabs. The eye keeps its place.
-6. **Motion follows the hand.** The panel fades in 140 ms and moves 4 pixels. The bead swings only if pulled.
+6. **Motion follows the hand.** The panel fades in 140 ms and moves 4 pixels. The bead answers the pointer and swings when pulled; a rare breeze is the only motion nobody asked for, and it can be turned off.
 
 ## Bead
 
@@ -40,7 +40,8 @@ Red means recording or removing. It is never decoration.
 ## Shortcuts
 
 - With the panel open, shortcuts use ⌘. A single letter never does anything.
-- Only two work from every app: ⌃⌥B and ⌃⌥R. Both can be changed.
+- Three work from every app: ⌃⌥B, ⌃⌥R and, when the clipboard is on, ⌃⌥V. They can be changed, and so can the keys of the panel.
+- The clipboard tab is the one place for typing. There every letter goes to the search.
 - Return presses the main button, Esc backs out, Space plays.
 - The label on a button and the key that works come from the same value, so they cannot disagree.
 

@@ -8,12 +8,23 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 - Hangs from the notch on a red cord. On a Mac without a notch, or by choice, it hangs left or right in the menu bar. **1.0**
 - One click opens the panel, one click closes it. The app in front stays in front. **1.0**
-- It moves only when you pull it. At rest nothing is drawn. **1.0**
+- It answers the hand. The eye follows a pointer that comes near; under the pointer the glass lifts, the cursor becomes a hand and the trackpad taps once. **1.0**
+- It moves when you pull it, and once in a long while a light breeze passes. The gaze and the breeze can be turned off. Otherwise nothing is drawn. **1.0**
+- Three sizes. The place and the size are always in sight on their own page in the settings. **1.0**
+- A small button puts it into the menu bar. A click on the icon hangs it again in its place. **1.0**
+- Before any recording it counts 3, 2, 1. The countdown can be 5 seconds or none, and Esc backs out. **1.0**
 - While recording, the pupil turns red. Nothing else moves. **1.0**
+- A click anywhere else closes the panel and the settings, unless something is being recorded or asked. **1.0**
+
+## First run
+
+- A short story, and then the three permissions on one page: screen, microphone, camera. Each has its own button and shows whether it was given. People who skip it are asked when they need one. **1.0**
 
 ## Screen recording
 
 - Whole screen, one window or a dragged area, chosen in the confirm step. **1.0**
+  - What will be recorded lights up and shows its name. A click takes the window under the pointer; a click on the desktop takes that whole display.
+  - With an area, a drag chooses it and a plain click still works. With one display, the whole screen needs no click.
 - Starting always asks once (Return starts, Esc cancels). Stopping takes one action. **1.0**
 - 30, 60 or 120 frames a second. **1.0**
   - 120 is offered only on a 120 Hz display. On a 60 Hz display it would only duplicate frames.
@@ -36,6 +47,8 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 ## Voice recording
 
 - Choose the microphone and watch its level before starting. **1.0**
+- Pause and go on with one key. **1.0**
+- Go ten seconds back while speaking. At the end of the take those seconds are thrown away, in the middle they are recorded over. Speaking goes on after the countdown, and undo brings them back. **1.0**
 - Tap a point and record: the old sound is replaced as you speak. **1.0**
 - Select a part, then **say it again** (the new part may be longer or shorter) or **throw it away**. **1.0**
 - Every change can be undone. The original take is never modified. **1.0**
@@ -49,6 +62,15 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - A finished recording is copied, ready to paste. Copying something else replaces it, as always on a Mac; one click in the library copies it again. **1.0**
 - Keep for: always, 2, 5, 8, 12, 16 or 24 hours, 2 days, 1 week (default). After that it goes to the Trash, never straight to deletion. **1.0**
 - Drop any supported file on the bead to open it. **1.0**
+
+## Clipboard
+
+- Keeps the text, pictures and files that you copy, newest first. Pictures are shown. **1.0**
+- Off until it is turned on. macOS may then ask whether Boncuk may read what other apps copied. **1.0**
+- What a password manager marks as secret is not kept. Everything stays on this Mac, as plain files in the app's folder. **1.0**
+- Search by typing. Arrows choose, Return copies and closes, ⌥1 to ⌥9 copy directly, Space opens a picture, Delete removes. **1.0**
+- Keeps 25, 50, 100 or 200. Older ones are deleted, not moved to the Trash. **1.0**
+- Opens from any app with ⌃⌥V, which can be changed. **1.0**
 
 ## Player and picture viewer
 
@@ -71,6 +93,8 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 ## Everywhere
 
+- Every tab leads to its own page in the settings. **1.0**
+- The keys of the panel can be changed. One key never does two things. **1.0**
 - Interface in Turkish and English, light and dark, usable with the keyboard and VoiceOver. **1.0**
 - Respects Reduce Motion and Reduce Transparency. **1.0**
 - Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
