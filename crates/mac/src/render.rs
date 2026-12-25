@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use objc2_foundation::{NSActivityOptions, NSProcessInfo, ns_string};
+
 use boncuk_core::library::{Media, free_path};
 use boncuk_core::settings::Resolution;
 use serde::{Deserialize, Serialize};
@@ -11,6 +13,11 @@ use serde::{Deserialize, Serialize};
 use crate::Result;
 use crate::media::{aac, describe, move_file};
 use crate::shrink::{Rate, Recipe, Source, Voice, write_sound, write_video};
+
+/// Bits a second below which no picture is worth looking at.
+const LEAST: f64 = 60_000.0;
+/// The size that was asked for is too small for what was chosen by hand.
+pub const TOO_TIGHT: &str = "the picture does not fit into this size";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,7 +186,7 @@ impl Plan {
         if let (Some(limit), Voice::Copy) = (limit, voice)
             && sound_bytes(192_000) * 8 > limit
         {
-            voice = Voice::Bits(64_000);
+            voice = Voice::Bits(if sound_bytes(64_000) * 4 > limit { 32_000 } else { 64_000 });
         }
         let spoken = match voice {
             _ if !about.has_sound => 0,
@@ -187,7 +194,7 @@ impl Plan {
             Voice::Bits(bits) => sound_bytes(bits),
             Voice::Copy => sound_bytes(192_000),
         };
-        let bits = limit.map(|limit| (limit as f64 * 0.96 - spoken as f64).max(limit as f64 * 0.1) * 8.0 / seconds);
+        let bits = limit.map(|limit| (limit as f64 * 0.96 - spoken as f64).max(0.0) * 8.0 / seconds);
         let (width, height, frame_rate) = shape((source.width, source.height), rate, choice, bits);
         let frames = (frame_rate < rate - 0.5).then_some(frame_rate);
         let mut recipe =
@@ -197,24 +204,45 @@ impl Plan {
         if let (Some(limit), Some(bits)) = (limit, bits)
             && guess.bytes as f64 > limit as f64 * 0.9
         {
+            // Known now, and not after an hour of writing.
+            if bits < LEAST {
+                return Err(TOO_TIGHT.into());
+            }
             recipe.rate = Rate::Bits(bits);
             guess = Guess { bytes: limit, at_most: true, ..guess };
         }
         Ok(Self { guess, recipe: Some(recipe), voice, limit, seconds })
     }
 
-    /// Writes the copy into `folder`. `progress` runs from 0 to 1 and answers `false` to stop.
-    pub fn run(&self, path: &Path, folder: &Path, name: &str, progress: impl Fn(f64) -> bool + Sync) -> Result<PathBuf> {
-        static COUNT: AtomicU64 = AtomicU64::new(0);
-        let extension = if self.recipe.is_some() { "mp4" } else { "m4a" };
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        // The draft is on the disk of the folder, where there is room for it.
-        let draft = folder.join(format!(".boncuk-{}-{}.{extension}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+    /// `mp4` or `m4a`.
+    pub fn extension(&self) -> &'static str {
+        if self.recipe.is_some() { "mp4" } else { "m4a" }
+    }
+
+    /// Writes the copy into `folder`, by way of `drafts`, which is gone afterwards.
+    /// `progress` runs from 0 to 1 and answers `false` to stop.
+    pub fn run(
+        &self,
+        path: &Path,
+        drafts: &Path,
+        folder: &Path,
+        name: &str,
+        progress: impl Fn(f64) -> bool + Sync,
+    ) -> Result<PathBuf> {
+        // What a crash left behind goes too.
+        let _ = std::fs::remove_dir_all(drafts);
+        std::fs::create_dir_all(drafts).map_err(|e| e.to_string())?;
+        // macOS slows down an app without a window in front, and the Mac may fall asleep.
+        let process = NSProcessInfo::processInfo();
+        let awake =
+            process.beginActivityWithOptions_reason(NSActivityOptions::UserInitiated, ns_string!("Writing a smaller copy"));
+        let draft = drafts.join("draft").with_extension(self.extension());
         let made = self.write(path, &draft, &progress).and_then(|()| {
-            let out = free_path(folder, name, extension);
+            let out = free_path(folder, name, self.extension());
             move_file(&draft, &out).map(|()| out)
         });
-        let _ = std::fs::remove_file(&draft);
+        unsafe { process.endActivity(&awake) };
+        let _ = std::fs::remove_dir_all(drafts);
         made
     }
 
@@ -237,7 +265,7 @@ impl Plan {
             };
             recipe.rate = Rate::Bits(now * limit as f64 / bytes as f64 * 0.94);
         }
-        Err("the picture does not fit into this size".into())
+        Err(TOO_TIGHT.into())
     }
 }
 

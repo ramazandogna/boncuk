@@ -18,7 +18,13 @@ fn main() -> Result<(), String> {
     let start = Instant::now();
     let plan = Plan::make(Path::new(file), &choice)?;
     let planned = start.elapsed().as_secs_f64();
-    let made = plan.run(Path::new(file), Path::new(folder), &format!("{goal} {resolution} {codec} {frames}"), |_| true)?;
+    let made = plan.run(
+        Path::new(file),
+        &Path::new(folder).join("drafts"),
+        Path::new(folder),
+        &format!("{goal} {resolution} {codec} {frames}"),
+        |_| true,
+    )?;
     let bytes = std::fs::metadata(&made).map_err(|e| e.to_string())?.len();
     println!(
         "{:?}\n  guess in {planned:.1} s, {bytes} bytes in {:.1} s, {:?}",
