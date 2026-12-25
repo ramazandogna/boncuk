@@ -55,7 +55,26 @@ pub enum Permission {
     Camera,
 }
 
+/// What macOS thinks of a permission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Grant {
+    Granted,
+    Unasked,
+    /// macOS does not ask again. Only the person can change it, in System Settings.
+    Denied,
+}
+
 impl Permission {
+    /// Never asks. For the screen macOS does not say whether it has asked before.
+    pub fn state(self) -> Grant {
+        if self.granted() {
+            return Grant::Granted;
+        }
+        let status = |p: Self| unsafe { AVCaptureDevice::authorizationStatusForMediaType(p.media()) };
+        if self == Self::Screen || status(self) == AVAuthorizationStatus::NotDetermined { Grant::Unasked } else { Grant::Denied }
+    }
+
     fn media(self) -> &'static AVMediaType {
         if self == Self::Camera { crate::media::video() } else { crate::media::sound() }
     }

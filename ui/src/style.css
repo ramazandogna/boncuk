@@ -172,6 +172,12 @@ button{cursor:default}
 
 .pick .seg{margin:0;width:max-content;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(66px,1fr);flex:none}.pick .seg button{padding:0 13px}
 
+.permit{text-align:left}.permit>span:nth-child(2){flex:1}.permit .ic{width:38px;height:38px;border-radius:12px;background:var(--well);display:grid;place-items:center;flex:none;margin-right:12px;color:var(--mavi)}
+.permit .pl{min-height:36px}.ok{display:inline-flex;align-items:center;gap:6px;color:var(--mavi);font-size:14px;font-weight:550}
+.story .permits{margin:18px 0 4px}
+
+.sp h4{font-size:16px;margin:26px 0 2px}.sp h4+small{color:var(--mut);font-size:13px}
+
 /* player */
 .ct .pl[aria-pressed=true]{background:var(--dolu);color:#fff}
 .pv{flex:1;min-height:0;margin:0 18px;border-radius:16px;overflow:hidden;background:light-dark(#dfe6f3,#0c111d);position:relative;display:grid;place-items:center}

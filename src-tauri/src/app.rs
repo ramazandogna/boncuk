@@ -17,7 +17,7 @@ use boncuk_mac::overlay::Which;
 use boncuk_mac::picker::{Picker, window_frame};
 use boncuk_mac::playback::Playback;
 use boncuk_mac::shrink::Plan;
-use boncuk_mac::system::{self, Permission};
+use boncuk_mac::system::{self, Grant, Permission};
 use boncuk_mac::voice::Voice;
 use boncuk_mac::{media, session};
 use serde::Serialize;
@@ -78,6 +78,14 @@ pub struct Snapshot {
     captions: bool,
     version: &'static str,
     waiting: Option<&'static str>,
+    permissions: Permissions,
+}
+
+#[derive(Serialize)]
+struct Permissions {
+    screen: Grant,
+    microphone: Grant,
+    camera: Grant,
 }
 
 #[derive(Serialize)]
@@ -172,7 +180,7 @@ impl App {
         });
         #[cfg(debug_assertions)]
         crate::trial::start(&app);
-        if !settings.story_seen {
+        if !settings.story_seen || app.asks_permissions() {
             app.toggle_panel();
         }
         Ok(())
@@ -214,6 +222,11 @@ impl App {
             captions: boncuk_mac::captions::available(),
             version: env!("CARGO_PKG_VERSION"),
             waiting: inner.waiting.take(),
+            permissions: Permissions {
+                screen: Permission::Screen.state(),
+                microphone: Permission::Microphone.state(),
+                camera: Permission::Camera.state(),
+            },
         }
     }
 
@@ -354,7 +367,8 @@ impl App {
     /// The person went on with something else. The panel and the settings step aside,
     /// but never in the middle of a recording, a question or the story.
     pub fn clicked_outside(self: &Arc<Self>) {
-        if self.lock().phase != Phase::Idle || self.asking.load(Ordering::Relaxed) {
+        // The way to a permission goes through another app.
+        if self.lock().phase != Phase::Idle || self.asking.load(Ordering::Relaxed) || self.asks_permissions() {
             return;
         }
         let app = self.clone();
@@ -544,11 +558,27 @@ impl App {
         }
     }
 
+    /// The panel shows the permissions until they are given or put off.
+    fn asks_permissions(&self) -> bool {
+        !self.settings().permissions_seen
+            && [Permission::Screen, Permission::Microphone, Permission::Camera].iter().any(|p| !p.granted())
+    }
+
     fn ask_for(&self, permission: Permission) -> bool {
         self.asking.store(true, Ordering::Relaxed);
         let granted = permission.ask();
         self.asking.store(false, Ordering::Relaxed);
         granted
+    }
+
+    /// Asks before anything is recorded. When macOS does not show its question, the
+    /// right page of System Settings opens instead.
+    pub fn permit(&self, permission: Permission) {
+        let before = permission.state();
+        if !self.ask_for(permission) && (before == Grant::Denied || permission == Permission::Screen) {
+            permission.open_settings();
+        }
+        self.changed();
     }
 
     fn need(&self, permission: Permission, notice: &str) -> bool {

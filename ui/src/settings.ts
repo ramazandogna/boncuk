@@ -2,6 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { attempt, call, on, type Device, type Settings, type Snapshot } from './api';
 import { draw, escape, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
+import { permits } from './permits';
 import { speak, speedName, w, type Word } from './words';
 
 type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'shortcuts' | 'about';
@@ -43,7 +44,8 @@ const pages: Record<Section, () => string> = {
   general: () => choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
     + choose('language', w('language'), [['system', w('languageSystem')], ['tr', 'Türkçe'], ['en', 'English']])
-    + toggle('openAtLogin', w('openAtLogin')),
+    + toggle('openAtLogin', w('openAtLogin'))
+    + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}`,
   beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
     + pick('place', w('place'), [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]], app.notch ? '' : w('noNotch'))
     + pick('beadSize', w('size'), [['small', w('sizeSmall')], ['normal', w('sizeNormal')], ['large', w('sizeLarge')]])
@@ -96,6 +98,7 @@ page.addEventListener('click', event => {
   else if (a === 'pick') void set(key, JSON.parse(v));
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
+  else if (a === 'permit') void call('permit', { name: v }).then(refresh);
   else if (a === 'link') void call('link', { name: v });
   else if (a === 'story') { void call('story'); void getCurrentWindow().close(); }
   else if (a === 'quit') void call('quit');
@@ -135,6 +138,7 @@ async function refresh() {
 
 export async function start() {
   on('changed', () => void refresh());
+  addEventListener('focus', () => void refresh());
   await refresh();
   devices = await call<Device[]>('microphones') ?? [];
   render();

@@ -62,6 +62,20 @@ const tr = {
   breeze: "Esinti",
   breezeNote: "Çok seyrek, hafifçe sallanır",
   tuck: "Menü çubuğuna al",
+  permitTitle: "Üç izin, bir kez",
+  permitText: "macOS her birini ayrı sorar. Şimdi verirseniz kayıt sırasında önünüze soru çıkmaz.",
+  permitScreen: "Ekran",
+  permitScreenNote: "Ekranınızı kaydetmek için",
+  permitMicrophoneNote: "Sesinizi kaydetmek için",
+  permitCameraNote: "Yüzünüzü ekranda göstermek için",
+  allow: "İzin ver",
+  allowed: "Verildi",
+  openSystem: "Ayarları aç",
+  restart: "Yeniden başlat",
+  permitRestart: "Ekran izni, Boncuk yeniden açılınca geçerli olur",
+  later: "Sonra",
+  permissions: "İzinler",
+  permitManage: "Boncuk yalnız siz başlatınca kaydeder",
 };
 
 const en: typeof tr = {
@@ -128,6 +142,20 @@ const en: typeof tr = {
   breeze: "Breeze",
   breezeNote: "Swings a little, very rarely",
   tuck: "Put into the menu bar",
+  permitTitle: "Three permissions, once",
+  permitText: "macOS asks for each one. Give them now, and nothing interrupts you while you record.",
+  permitScreen: "Screen",
+  permitScreenNote: "To record your screen",
+  permitMicrophoneNote: "To record your voice",
+  permitCameraNote: "To show your face on the screen",
+  allow: "Allow",
+  allowed: "Allowed",
+  openSystem: "Open Settings",
+  restart: "Open again",
+  permitRestart: "The screen permission starts to work when Boncuk opens again",
+  later: "Later",
+  permissions: "Permissions",
+  permitManage: "Boncuk records only when you start it",
 };
 
 export type Word = keyof typeof tr;

@@ -1,6 +1,7 @@
 import { call, on, thumbnail, type Area, type Entry, type Kind, type Pane, type Place, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, type Icon } from './icons';
+import { complete, permits } from './permits';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
 /** Bars of the waveform for each second. The same number is in the core. */
@@ -17,6 +18,8 @@ let tab: Tab = 'screen';
 let list: Entry[] = [];
 let started = 0;
 let story: number | null = null;
+/** The person was asked for the screen in this run. It works only after a restart. */
+let askedScreen = false;
 let note = '';
 let noteTimer = 0;
 
@@ -171,14 +174,31 @@ const libraryPage = () => card(`${list.length ? `<div class="li" data-scroll>${l
   return `<div class="it"><button data-a="open" data-v="${path}">${thumb(e)}<span><b>${name}</b><small>${about}, ${size(e.bytes)}</small></span></button><button class="ib" data-a="copy" data-v="${path}" aria-label="${name}: ${lower(w('copy'))}">${icon('copy')}</button><button class="ib" data-a="remove" data-v="${path}" aria-label="${name}: ${lower(w('remove'))}">${icon('trash')}</button></div>`;
 }).join('')}</div>` : `<div class="sb" style="margin:auto">${w('empty')}</div>`}<button class="dr" data-a="choose">${w('openOther')}</button>`);
 
+/** Steps of the story: three to read, the permissions, and where to hang the bead. */
+const PERMITS = 3, HANG = 4;
+
+function permitsPage(alone: boolean) {
+  const all = complete(app), again = askedScreen && app.permissions.screen !== 'granted';
+  const go = alone ? 'data-a="permitted"' : `data-a="story" data-v="${HANG}"`;
+  return `<div class="story gl" data-glass><h2>${w('permitTitle')}</h2><p>${w('permitText')}</p><div class="permits">${permits(app)}</div>${
+    again ? `<p style="font-size:14px">${w('permitRestart')}</p>` : ''}<div class="pr">${again ? `<button class="pl" data-a="restart">${w('restart')}</button>` : ''}
+    <button class="pl${all ? ' d' : ''}" ${go} ${keyed('Enter')}>${w(all ? (alone ? 'done' : 'next') : 'later')}</button></div>${alone ? '' : dots(PERMITS)}</div>`;
+}
+
+const dots = (step: number) => `<div class="dt" aria-hidden="true">${Array.from({ length: HANG + 1 }, (_, i) => `<i class="${i === step ? 'a' : ''}"></i>`).join('')}</div>`;
+
 function storyPage(step: number) {
+  if (step === PERMITS) return permitsPage(false);
   const titles = ['story1', 'story2', 'story3', 'story4'] as const;
   const texts = ['story1Text', 'story2Text', 'story3Text', 'story4Text'] as const;
-  return `<div class="story gl" data-glass><h2>${w(titles[step])}</h2><p>${w(texts[step])}</p><div class="pr">${step < 3
-    ? `<button class="pl" data-a="story" data-v="3">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
+  return `<div class="story gl" data-glass><h2>${w(titles[Math.min(step, 3)])}</h2><p>${w(texts[Math.min(step, 3)])}</p><div class="pr">${step < HANG
+    ? `<button class="pl" data-a="story" data-v="${PERMITS}">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
     : `<button class="pl" data-a="hang" data-v="left">${w('toLeft')}</button>${app.notch ? `<button class="pl d" data-a="hang" data-v="notch">${w('toNotch')}</button>` : ''}<button class="pl${app.notch ? '' : ' d'}" data-a="hang" data-v="right">${w('toRight')}</button>`}</div>
-    <div class="dt" aria-hidden="true">${titles.map((_, i) => `<i class="${i === step ? 'a' : ''}"></i>`).join('')}</div>${step ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
+    ${dots(step)}${step ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
 }
+
+/** People who had Boncuk before get the permissions once, on their own. */
+const asksPermits = () => !app.settings.permissionsSeen && !complete(app) && phase() === 'idle';
 
 // Drawing
 
@@ -186,7 +206,7 @@ function render() {
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
-  const content = story !== null ? storyPage(story) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage }[tab]()}</div>`;
+  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage }[tab]()}</div>`;
   draw(page, content + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
   measure();
@@ -226,7 +246,10 @@ async function refresh() {
   app = next;
   speak(app.tongue);
   started = performance.now() - app.seconds * 1000;
-  if (!was) story = app.settings.storySeen ? null : 0;
+  if (!was) {
+    story = app.settings.storySeen ? null : Number(localStorage.getItem('step') ?? 0);
+    localStorage.removeItem('step');
+  }
   if (app.waiting === 'record') setTimeout(record);
   syncTake(was);
   tick();
@@ -398,9 +421,20 @@ const actions: Record<string, (value: string) => unknown> = {
   settings: () => call('settings'),
   coffee() { sound('sec'); say(w('coffeeSoon')); },
   link: name => call('link', { name }),
+  async permit(value) {
+    if (value === 'screen') askedScreen = true;
+    await call('permit', { name: value });
+    await refresh();
+  },
+  restart() {
+    if (story !== null) localStorage.setItem('step', String(story));
+    return call('restart');
+  },
+  permitted: () => call('set', { key: 'permissionsSeen', value: true }),
   story(value) { story = +value; sound('tik'); render(); },
   async hang(value) {
     story = null;
+    await call('set', { key: 'permissionsSeen', value: true });
     await call('end_story', { place: value as Place });
     await refresh();
   },
@@ -457,6 +491,8 @@ export async function start() {
     take.fresh[1] = ++take.head;
     render();
   });
+  // Back from System Settings: look again what is allowed now.
+  addEventListener('focus', () => { if (story === PERMITS || asksPermits()) void refresh(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   await refresh();
 }

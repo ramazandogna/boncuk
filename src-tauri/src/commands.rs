@@ -9,6 +9,7 @@ use boncuk_mac::captions::{self, Line};
 use boncuk_mac::host::Pane;
 use boncuk_mac::microphone::{self, Device};
 use boncuk_mac::shrink::{Level, Plan};
+use boncuk_mac::system::Permission;
 use boncuk_mac::{media, picture, system};
 use serde_json::{Map, Value};
 use tauri::ipc::{Invoke, Response};
@@ -58,6 +59,8 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         link,
         story,
         end_story,
+        permit,
+        restart,
         quit
     ]
 }
@@ -315,6 +318,17 @@ fn end_story(app: Shared, place: Value) -> Answer {
     app.set("place", place)?;
     app.finish_story();
     Ok(())
+}
+
+#[tauri::command(async)]
+fn permit(app: Shared, name: Permission) {
+    app.permit(name);
+}
+
+/// The screen permission counts only for an app that starts after it was given.
+#[tauri::command(async)]
+fn restart(app: Shared) {
+    app.handle.restart();
 }
 
 #[tauri::command(async)]

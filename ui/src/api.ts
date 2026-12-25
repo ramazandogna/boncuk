@@ -33,12 +33,17 @@ export interface Settings {
   openShortcut: string;
   recordShortcut: string;
   storySeen: boolean;
+  permissionsSeen: boolean;
   useMicrophone: boolean;
   useMacSound: boolean;
   useCamera: boolean;
   usePicture: boolean;
   area: Area;
 }
+
+export type Permission = 'screen' | 'microphone' | 'camera';
+/** `denied` means that macOS will not ask again, and only System Settings can help. */
+export type Grant = 'granted' | 'unasked' | 'denied';
 
 export interface Device { id: string; name: string }
 
@@ -54,6 +59,7 @@ export interface Snapshot {
   captions: boolean;
   version: string;
   waiting: string | null;
+  permissions: Record<Permission, Grant>;
 }
 
 export interface Entry {

@@ -103,6 +103,7 @@ pub struct Settings {
     pub open_shortcut: String,
     pub record_shortcut: String,
     pub story_seen: bool,
+    pub permissions_seen: bool,
 
     /// Switches of the panel, remembered between recordings.
     pub use_microphone: bool,
@@ -147,6 +148,7 @@ impl Default for Settings {
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
             story_seen: false,
+            permissions_seen: false,
             use_microphone: true,
             use_mac_sound: false,
             use_camera: false,
