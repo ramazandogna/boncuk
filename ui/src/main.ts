@@ -6,5 +6,6 @@ document.body.dataset.view = view;
 addEventListener('contextmenu', event => event.preventDefault());
 
 if (view === 'settings') void import('./settings').then(page => page.start());
+else if (view === 'clips') void import('./clips').then(page => page.start());
 else if (view === 'player') void import('./player').then(page => page.start());
 else void import('./panel').then(page => page.start());

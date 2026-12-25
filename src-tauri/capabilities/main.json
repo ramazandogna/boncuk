@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
   "description": "What Boncuk's own pages may ask of Tauri. Everything else goes through our commands.",
-  "windows": ["panel", "settings", "player"],
+  "windows": ["panel", "clips", "settings", "player"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",

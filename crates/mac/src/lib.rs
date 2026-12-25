@@ -4,6 +4,7 @@ pub mod bead;
 pub mod captions;
 pub mod capture;
 pub mod clipboard;
+pub mod drag;
 pub mod host;
 pub mod media;
 pub mod menu;

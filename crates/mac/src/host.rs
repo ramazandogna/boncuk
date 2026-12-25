@@ -110,6 +110,7 @@ impl Host {
 
     /// Fades in and takes the keys, but not the front app's place.
     pub fn open(&self) {
+        self.panel.setIgnoresMouseEvents(false);
         if !self.open.replace(true) && !self.panel.isVisible() {
             self.panel.setAlphaValue(0.0);
         }
@@ -138,6 +139,17 @@ impl Host {
     /// Lets windows of other apps and questions of macOS come in front, or not.
     pub fn yield_front(&self, yields: bool) {
         self.panel.setLevel(if yields { NSNormalWindowLevel } else { NSStatusWindowLevel + 1 });
+    }
+
+    /// Something is dragged out of the window. What is under the window must be free to
+    /// take it.
+    pub fn step_back(&self, back: bool) {
+        self.panel.setIgnoresMouseEvents(back);
+        self.fade(if back { 0.0 } else { 1.0 });
+    }
+
+    pub fn page(&self) -> &NSView {
+        &self.web
     }
 
     pub fn take_keys(&self) {
