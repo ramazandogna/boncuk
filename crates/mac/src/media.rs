@@ -214,7 +214,6 @@ pub(crate) fn format_hint(track: &AVAssetTrack) -> Option<Retained<CMFormatDescr
 pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()> {
     let kind = unsafe { if picture.is_some() { AVFileTypeMPEG4 } else { AVFileTypeAppleM4A } }.expect("AVFoundation is loaded");
     let output = Output::create(out, kind)?;
-    unsafe { output.writer.0.setShouldOptimizeForNetworkUse(true) };
 
     let picture = match picture {
         Some(path) => {
@@ -286,4 +285,43 @@ pub fn move_file(from: &Path, to: &Path) -> Result<()> {
     }
     std::fs::copy(from, to).map_err(|e| e.to_string())?;
     std::fs::remove_file(from).map_err(|e| e.to_string())
+}
+
+fn each_sound(path: &Path, mut each: impl FnMut(&[f32], boncuk_core::wav::Format) -> Result<()>) -> Result<()> {
+    let asset = asset(path);
+    let track = track(&asset, sound()).ok_or("the file has no sound")?;
+    let input = Input::open(&asset, &track, Some(&crate::shrink::decoded_sound()), None)?;
+    while let Some(sample) = autoreleasepool(|_| input.next())? {
+        if let Some((samples, format)) = crate::ffi::pcm_of(&sample) {
+            each(&samples, format)?;
+        }
+    }
+    Ok(())
+}
+
+/// The sound of any file, unpacked.
+pub fn extract_sound(path: &Path, out: &Path) -> Result<()> {
+    let mut writer = None;
+    each_sound(path, |samples, format| {
+        if writer.is_none() {
+            writer = Some(boncuk_core::wav::Writer::create(out, format).map_err(|e| e.to_string())?);
+        }
+        writer.as_mut().expect("just made").write(samples).map_err(|e| e.to_string())
+    })?;
+    writer.ok_or("the file has no sound")?.finish().map(drop).map_err(|e| e.to_string())
+}
+
+/// `count` bars from 0 to 1 for the player.
+pub fn waveform(path: &Path, count: usize) -> Result<Vec<f32>> {
+    let mut bars = Vec::new();
+    let mut meter = None;
+    each_sound(path, |samples, format| {
+        meter.get_or_insert_with(|| boncuk_core::audio::Bars::new(format)).add(samples, |bar| bars.push(bar));
+        Ok(())
+    })?;
+    let loudest = bars.iter().fold(0.05f32, |a, b| a.max(*b));
+    let part = |i: usize| i * bars.len() / count;
+    Ok((0..count)
+        .map(|i| bars[part(i)..part(i + 1).max(part(i) + 1).min(bars.len())].iter().fold(0.0f32, |a, b| a.max(*b)) / loudest)
+        .collect())
 }

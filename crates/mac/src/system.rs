@@ -1,0 +1,165 @@
+//! Clipboard, Trash, permissions and the other small things macOS does for us.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::CString;
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use block2::RcBlock;
+use objc2::rc::Retained;
+use objc2::runtime::{Bool, ProtocolObject};
+use objc2::{AllocAnyThread, MainThreadMarker};
+use objc2_app_kit::{
+    NSHapticFeedbackManager, NSHapticFeedbackPattern, NSHapticFeedbackPerformanceTime, NSHapticFeedbackPerformer, NSPasteboard,
+    NSPasteboardWriting, NSSound, NSWorkspace,
+};
+use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaType};
+use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
+use objc2_foundation::{NSArray, NSData, NSFileManager, NSString, NSURL};
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
+use serde::{Deserialize, Serialize};
+
+use crate::Result;
+use crate::ffi::{text, url};
+
+/// Puts the file itself on the clipboard, ready to paste into Finder, a mail or a chat.
+pub fn copy_file(path: &Path) -> bool {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    let item: Retained<ProtocolObject<dyn NSPasteboardWriting>> = ProtocolObject::from_retained(url(path));
+    board.writeObjects(&NSArray::from_retained_slice(&[item]))
+}
+
+pub fn move_to_trash(path: &Path) -> Result<()> {
+    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url(path), None).map_err(|e| text(&e))
+}
+
+pub fn show_in_finder(path: &Path) {
+    NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url(path)]));
+}
+
+pub fn open_link(link: &str) {
+    if let Some(url) = NSURL::URLWithString(&NSString::from_str(link)) {
+        NSWorkspace::sharedWorkspace().openURL(&url);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Permission {
+    Screen,
+    Microphone,
+    Camera,
+}
+
+impl Permission {
+    fn media(self) -> &'static AVMediaType {
+        if self == Self::Camera { crate::media::video() } else { crate::media::sound() }
+    }
+
+    pub fn granted(self) -> bool {
+        match self {
+            Self::Screen => CGPreflightScreenCaptureAccess(),
+            _ => unsafe { AVCaptureDevice::authorizationStatusForMediaType(self.media()) == AVAuthorizationStatus::Authorized },
+        }
+    }
+
+    /// Lets macOS ask, and waits for the answer. Not on the main thread. For the
+    /// screen macOS only opens its question; the person turns it on in Settings.
+    pub fn ask(self) -> bool {
+        if self.granted() {
+            return true;
+        }
+        if self == Self::Screen {
+            return CGRequestScreenCaptureAccess();
+        }
+        let (tx, rx) = mpsc::channel();
+        let done = RcBlock::new(move |granted: Bool| {
+            let _ = tx.send(granted.as_bool());
+        });
+        unsafe { AVCaptureDevice::requestAccessForMediaType_completionHandler(self.media(), &done) };
+        rx.recv_timeout(Duration::from_secs(300)).unwrap_or(false)
+    }
+
+    pub fn open_settings(self) {
+        let page = match self {
+            Self::Screen => "ScreenCapture",
+            Self::Microphone => "Microphone",
+            Self::Camera => "Camera",
+        };
+        open_link(&format!("x-apple.systempreferences:com.apple.preference.security?Privacy_{page}"));
+    }
+}
+
+/// Bytes that can still be written where `path` is.
+pub fn free_space(path: &Path) -> Option<u64> {
+    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut about = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: statfs fills the whole struct when it returns 0.
+    let about = unsafe {
+        if libc::statfs(path.as_ptr(), about.as_mut_ptr()) != 0 {
+            return None;
+        }
+        about.assume_init()
+    };
+    Some(about.f_bavail * about.f_bsize as u64)
+}
+
+const MARK: &std::ffi::CStr = c"com.ramazandogna.boncuk";
+
+/// Marks a file as made by Boncuk. The mark stays when the file is renamed, and
+/// only marked files are ever thrown away when their time is up.
+pub fn mark(path: &Path) -> Result<()> {
+    let file = CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+    let done = unsafe { libc::setxattr(file.as_ptr(), MARK.as_ptr(), b"1".as_ptr().cast(), 1, 0, 0) };
+    if done == 0 { Ok(()) } else { Err(std::io::Error::last_os_error().to_string()) }
+}
+
+pub fn is_marked(path: &Path) -> bool {
+    let Ok(file) = CString::new(path.as_os_str().as_bytes()) else { return false };
+    unsafe { libc::getxattr(file.as_ptr(), MARK.as_ptr(), std::ptr::null_mut(), 0, 0, 0) >= 0 }
+}
+
+/// Starts or stops opening Boncuk when the Mac starts.
+pub fn open_at_login(on: bool) -> Result<()> {
+    unsafe {
+        let service = SMAppService::mainAppService();
+        let is_on = service.status() == SMAppServiceStatus::Enabled;
+        match (on, is_on) {
+            (true, false) => service.registerAndReturnError().map_err(|e| text(&e)),
+            (false, true) => service.unregisterAndReturnError().map_err(|e| text(&e)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A light tap on the trackpad.
+pub fn tap() {
+    let performer = NSHapticFeedbackManager::defaultPerformer();
+    performer.performFeedbackPattern_performanceTime(NSHapticFeedbackPattern::Alignment, NSHapticFeedbackPerformanceTime::Now);
+}
+
+thread_local! {
+    static SOUNDS: RefCell<HashMap<&'static str, Retained<NSSound>>> = RefCell::default();
+}
+
+/// Plays a short interface sound and returns its length.
+pub fn play(_: MainThreadMarker, name: &'static str, data: &'static [u8], volume: f32) -> Duration {
+    SOUNDS.with_borrow_mut(|sounds| {
+        let sound = sounds
+            .entry(name)
+            .or_insert_with(|| NSSound::initWithData(NSSound::alloc(), &NSData::with_bytes(data)).expect("our own sound"));
+        sound.stop();
+        sound.setVolume(volume);
+        sound.play();
+        Duration::from_secs_f64(sound.duration())
+    })
+}
+
+/// The first language of the Mac, like `tr-TR`.
+pub fn language() -> String {
+    objc2_foundation::NSLocale::preferredLanguages().firstObject().map_or("en".into(), |l| l.to_string())
+}

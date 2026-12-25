@@ -1,0 +1,3 @@
+# Boncuk needs macOS 14. An older target would also look for Swift inside the app.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "14.0"
