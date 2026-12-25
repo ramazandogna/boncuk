@@ -80,6 +80,9 @@ impl Picker {
                 let frame = flip(mtm, screen.frame());
                 let panel = Panel::floating(mtm, &view, 3);
                 panel.place(frame);
+                // What is chosen is a clear hole in the shade, and macOS gives clicks on clear
+                // places to the app below unless a window says that it wants them.
+                panel.setIgnoresMouseEvents(false);
                 panel.setAcceptsMouseMovedEvents(true);
                 view.track_pointer();
                 let shade = CAShapeLayer::new();
@@ -128,7 +131,8 @@ impl Picker {
     fn input(&self, input: Input) {
         match input {
             Input::Key { code: 53, .. } => self.finish(None),
-            Input::Move(at) => self.hover(at),
+            // Between the press and the release only a drag may change the choice.
+            Input::Move(at) if self.from.get().is_none() => self.hover(at),
             Input::Down(at) => self.from.set(Some(at)),
             Input::Drag(at) if self.area == Area::Region => {
                 let Some(from) = self.from.get() else { return };
@@ -186,6 +190,9 @@ impl Picker {
     fn draw(&self) {
         let choice = self.describe();
         let dragging = matches!(self.chosen.get(), Some(Target::Region(_)));
+        // Only an area that was drawn is cut out. Under the crosshair a window gets just an
+        // edge, or the whole display would look chosen before anything is drawn.
+        let cut = dragging || self.area != Area::Region;
         at_once(|| {
             for cover in &self.covers {
                 let screen = cover.display.frame;
@@ -194,7 +201,9 @@ impl Picker {
                 unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), whole) };
                 let here = choice.as_ref().and_then(|(r, name)| Some((part(*r, screen)?, name)));
                 if let Some((here, name)) = &here {
-                    unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), *here) };
+                    if cut {
+                        unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), *here) };
+                    }
                     cover.edge.setFrame(*here);
                     cover.name.setStringValue(&NSString::from_str(name));
                     let width = (cover.name.intrinsicContentSize().width + 28.0).min(420.0);
@@ -215,13 +224,24 @@ impl Picker {
     }
 
     fn finish(&self, target: Option<Target>) {
-        for cover in &self.covers {
-            cover.panel.orderOut(None);
-        }
+        self.uncover();
         let answer = self.answer.borrow_mut().take();
         if let Some(answer) = answer {
             answer(target);
         }
+    }
+
+    fn uncover(&self) {
+        for cover in &self.covers {
+            cover.panel.orderOut(None);
+        }
+    }
+}
+
+/// A cover takes every click, so none may outlive the choice, however that ended.
+impl Drop for Picker {
+    fn drop(&mut self) {
+        self.uncover();
     }
 }
 
