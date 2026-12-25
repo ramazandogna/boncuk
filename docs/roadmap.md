@@ -8,9 +8,9 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 - [x] Feature list, architecture, measurements
 
 ## 1. Prove the hard part
-- [ ] Record the screen without our panel but with the camera window
-- [ ] Record the microphone and the Mac's sound as separate tracks
-- [ ] Stop the app by force while recording and open what was saved
+- [x] Record the screen without our panel but with the camera window
+- [x] Record the microphone and the Mac's sound as separate tracks
+- [x] Stop the app by force while recording and open what was saved
 
 ## 2. Bead and panel
 - [ ] Project skeleton, checks on every pull request

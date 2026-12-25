@@ -1,6 +1,6 @@
 # Architecture
 
-Status: planned. Nothing here is implemented yet. The [measurements](#measurements) are real.
+Status: being built, in the order of the [roadmap](roadmap.md). The hard part is [proven](#proven-by-experiment).
 
 ## Choices
 
@@ -49,11 +49,28 @@ design/            prototype, screens, icon, sounds
 1. **The original is never changed.** A take is a list of parts pointing into raw audio. Record over, cut and undo only change the list. Filters run on export.
 2. **Write to disk as you go.** Video is written in fragments, audio in chunks. A crash loses seconds, not the recording.
 3. **One state machine.** `idle → confirming → recording ⇄ paused → finishing → idle`. The panel, the bead and the shortcuts all read it. No view keeps its own copy.
-4. **Our windows stay out.** The capture filter excludes the app and lists the camera and picture windows as exceptions.
+4. **Our windows stay out.** The capture filter excludes the app and lists the camera and picture windows as exceptions. A window opened later is out until the filter is updated, so a mistake hides a window and never leaks one.
 5. **The start sound ends before the microphone opens.**
 6. **Nothing runs at rest.** No timers, no render loop, no polling. Target: 0% CPU with the panel closed.
 7. **The network is used for two things:** the daily update check and the announcements file.
 8. **Deleting means the Trash.**
+
+## Proven by experiment
+
+Run on 25 December 2026 on the same Mac, built-in display, 3456 × 2234 at 60 frames, with [capture-proof](../experiments/capture-proof). The files were read back with AVFoundation, checking the colour at the place of each window.
+
+| Question | What was done | Result |
+|---|---|---|
+| Panel out, camera in | `excludingApplications` with `exceptingWindows`, one recording with the filter and one without | With it the panel is never in the picture and the camera always is. Without it both are |
+| Windows opened while recording | A second panel and the picture window at 4 s, `updateContentFilter` at 5 s | The panel stays out. The picture appears after the update |
+| Separate sound | A 1 kHz tone from another process, microphone through `cpal` | Two tracks. When nothing plays the Mac's track is digital silence while the microphone still has the room |
+| Crash | `kill -9` about 9 s into a recording, twice | Both files open and decode completely. At most the last second is lost |
+
+What this taught us:
+
+- Set the capture colour space to sRGB. The default is the display's own space, which the file then labels as BT.709, and every colour shifts.
+- An ad-hoc signature with an explicit requirement on the bundle identifier keeps the permissions after a rebuild. This is for local builds only.
+- Not tried yet: a crash while the screen is completely still, and other Macs.
 
 ## Shrink, step by step
 
@@ -92,7 +109,6 @@ One synthetic clip is not proof for every video. Real recordings with a camera w
 
 | Risk | What we do |
 |---|---|
-| The capture filter with exceptions compiles but has not been run | First task on the roadmap. If it fails, the camera and picture are drawn into the video instead |
 | Without an Apple Developer ID, macOS may forget the screen recording permission after each update | Sign releases before the first public version |
 | The official Homebrew cask list does not accept apps that fail Gatekeeper | Same answer: signed and notarised releases |
 | Caption accuracy in Turkish is not measured | Test with real recordings before promising it |
