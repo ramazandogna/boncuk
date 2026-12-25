@@ -23,6 +23,7 @@ export interface Settings {
   grid: boolean;
   showCursor: boolean;
   countdown: number;
+  keys: Keys;
   microphone: string | null;
   noise: 'off' | 'light' | 'medium' | 'strong' | 'veryStrong';
   loudness: 'youtube' | 'narration' | 'untouched';
@@ -45,6 +46,8 @@ export interface Settings {
 export type Permission = 'screen' | 'microphone' | 'camera';
 /** `denied` means that macOS will not ask again, and only System Settings can help. */
 export type Grant = 'granted' | 'unasked' | 'denied';
+
+export type Keys = Record<'record' | 'pause' | 'back' | 'listen' | 'undo' | 'microphone' | 'macSound' | 'camera' | 'picture', string>;
 
 export interface Device { id: string; name: string }
 
@@ -88,6 +91,8 @@ interface Events {
   story: null;
   bar: number;
   count: number;
+  /** The bar where speaking goes on. */
+  head: number;
   level: number;
   progress: number;
   key: string;

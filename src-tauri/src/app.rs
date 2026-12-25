@@ -10,6 +10,7 @@ use boncuk_core::audio::Polish;
 use boncuk_core::library::free_path;
 use boncuk_core::phase::{Action, Kind, Phase};
 use boncuk_core::settings::{Area, Language, Settings};
+use boncuk_core::take::SECOND;
 use boncuk_core::words::Tongue;
 use boncuk_mac::capture::{Options, Recording, Target};
 use boncuk_mac::microphone::{self, Device, Microphone};
@@ -35,6 +36,8 @@ use crate::voice::{Desk, Speaking};
 const DISK_STOP: u64 = 1_000_000_000;
 const DISK_WARN: u64 = 5_000_000_000;
 const DAY: u64 = 24 * 3600;
+/// How far one press goes back in a voice take.
+const BACK: u64 = 10 * SECOND;
 const NEWS: &str = "https://raw.githubusercontent.com/ramazandogna/boncuk/main/announcements.json";
 
 pub struct App {
@@ -958,11 +961,46 @@ impl App {
     }
 
     fn stop_voice(&self) {
+        self.end_voice();
+        self.sound("dur", 1.0);
+    }
+
+    /// Goes on speaking at once, after the countdown.
+    pub fn go_on(self: &Arc<Self>, head: u64, selection: Option<(u64, u64)>) {
+        if self.step(Action::Ask(Kind::Voice)) {
+            self.lock().playback = None;
+            self.confirm(head, selection);
+        }
+    }
+
+    /// Ten seconds back while speaking, and on from there. At the end of the take the
+    /// last ten seconds go. In the middle they are recorded over. Undo brings them back.
+    pub fn back(self: &Arc<Self>) {
+        if self.lock().phase != Phase::Recording(Kind::Voice) || !self.step(Action::Stop) {
+            return;
+        }
+        let Some(said) = self.end_voice() else { return };
+        let head = {
+            let mut inner = self.lock();
+            let from = said.saturating_sub(BACK);
+            if said >= inner.voice.length() {
+                inner.voice.cut(from..said);
+            }
+            inner.voice.bar_of(from)
+        };
+        let _ = self.handle.emit("head", head);
+        self.go_on(head, None);
+    }
+
+    /// Keeps what was said. Returns where in the take it ends.
+    fn end_voice(&self) -> Option<u64> {
+        let mut end = None;
         let speaking = self.lock().speaking.take();
         if let Some(Speaking { voice, file, bars, range, over }) = speaking {
             match voice.stop() {
                 Ok(length) => {
                     let bars = std::mem::take(&mut *bars.lock().unwrap_or_else(|e| e.into_inner()));
+                    end = Some(range.start + length);
                     let range = if over { range.start..range.start + length } else { range };
                     self.lock().voice.add(file, length, bars, range);
                 }
@@ -970,7 +1008,7 @@ impl App {
             }
         }
         self.step(Action::Finished);
-        self.sound("dur", 1.0);
+        end
     }
 
     pub fn cut(&self, from: u64, to: u64) {

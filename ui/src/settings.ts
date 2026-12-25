@@ -1,6 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { attempt, call, on, type Device, type Settings, type Snapshot } from './api';
-import { draw, escape, ownsKey, sound } from './dom';
+import { attempt, call, on, type Device, type Keys, type Settings, type Snapshot } from './api';
+import { draw, escape, hint, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
 import { permits } from './permits';
 import { speak, speedName, w, type Word } from './words';
@@ -14,7 +14,15 @@ const page = document.getElementById('page')!;
 let app: Snapshot;
 let devices: Device[] = [];
 let section: Section = 'general';
-let listening: 'openShortcut' | 'recordShortcut' | null = null;
+type Anywhere = 'openShortcut' | 'recordShortcut';
+/** A key that can be changed: one that works in every app, or one of the panel. */
+type Slot = Anywhere | keyof Keys;
+const ANYWHERE: [Anywhere, Word][] = [['openShortcut', 'keysOpen'], ['recordShortcut', 'keysAnywhere']];
+const PANEL: [keyof Keys, Word][] = [
+  ['record', 'keysRecord'], ['pause', 'keysPause'], ['back', 'keysBack'], ['listen', 'keysListen'], ['undo', 'undo'],
+  ['microphone', 'microphone'], ['macSound', 'macSound'], ['camera', 'camera'], ['picture', 'picture'],
+];
+let listening: Slot | null = null;
 let problem = '';
 
 type Choice = [value: string | number | boolean, label: string, disabled?: boolean];
@@ -63,11 +71,13 @@ const pages: Record<Section, () => string> = {
     + choose('startSpeed', w('startSpeed'), [.5, 1, 1.25, 1.5, 2].map((s): Choice => [s, speedName(s)]))
     + (app.captions ? choose('captionLanguage', w('captionLanguage'), named([['tr', 'turkish'], ['en', 'english'], ['ja', 'japanese']]), w('captionNote')) : ''),
   shortcuts: () => {
-    const fixed: [Word, string][] = [['keysRecord', '⌘R  ⌘P'], ['keysSound', '⌘M  ⌘S'], ['keysPictures', '⌘K  ⌘G'], ['keysTabs', '⌘1  ⌘2  ⌘3'], ['keysPlay', '␣  ⌃⌘F'], ['keysSelect', '⌘A  ⌫'], ['keysUndo', '⌘Z  ⌘C']];
-    const own: ['openShortcut' | 'recordShortcut', Word][] = [['openShortcut', 'keysOpen'], ['recordShortcut', 'keysAnywhere']];
-    return fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${keys}</kbd></div>`).join('')
-      + own.map(([key, word]) => `<div class="st short"><span>${w(word)}</span><button class="keys" data-a="listen" data-v="${key}" aria-label="${w(word)}: ${w('change')}">${listening === key ? w('pressKeys') : keysName(app.settings[key])}</button></div>`).join('')
-      + (problem ? `<small class="warn" role="alert">${problem}</small>` : '');
+    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', '␣  ⌃⌘F  ⌘C']];
+    const line = (slot: Slot, word: Word, keys: string) => `<div class="st short"><span>${w(word)}</span><button class="keys" data-a="listen" data-v="${slot}" aria-label="${w(word)}: ${w('change')}">${listening === slot ? w('pressKeys') : keys}</button></div>`;
+    return `<small>${w('keysNote')}</small>${problem ? `<small class="warn" role="alert">${problem}</small>` : ''}`
+      + ANYWHERE.map(([key, word]) => line(key, word, keysName(app.settings[key]))).join('')
+      + `<h4>${w('keysPanel')}</h4>` + PANEL.map(([key, word]) => line(key, word, hint(app.settings.keys[key]))).join('')
+      + `<div class="st short"><span></span><button class="pl" data-a="usual">${w('keysUsual')}</button></div>`
+      + `<h4>${w('keysFixed')}</h4>` + fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${keys}</kbd></div>`).join('');
   },
   about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')} ${w('coffeeSoon')}</p><button class="pl d" data-a="link" data-v="project">${w('project')}</button></div></div>
     <div class="st"><span>Boncuk ${app.version}</span><button class="pl" data-a="quit">${w('quit')}</button></div>${toggle('announcements', w('announcements'))}
@@ -86,7 +96,7 @@ async function set(key: string, value: unknown) {
     await attempt('set', { key, value });
     sound('sec');
   } catch (error) {
-    problem = key.endsWith('Shortcut') ? w('keysTaken') : w('failed', String(error));
+    problem = key.endsWith('Shortcut') || key === 'keys' ? w('keysTaken') : w('failed', String(error));
     render();
   }
 }
@@ -100,6 +110,7 @@ page.addEventListener('click', event => {
   else if (a === 'pick') void set(key, JSON.parse(v));
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
+  else if (a === 'usual') void set('keys', {});
   else if (a === 'permit') void call('permit', { name: v }).then(refresh);
   else if (a === 'link') void call('link', { name: v });
   else if (a === 'story') { void call('story'); void getCurrentWindow().close(); }
@@ -117,6 +128,13 @@ addEventListener('keydown', event => {
     event.preventDefault();
     if (event.key === 'Escape') { listening = null; return render(); }
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
+    if (listening in app.settings.keys) {
+      const letter = event.key.toLowerCase(), key = listening;
+      if (event.ctrlKey || event.altKey || !(event.metaKey ? letter.length === 1 && letter !== ' ' : letter === ' ')) { problem = w('keysNeedCommand'); return render(); }
+      listening = null;
+      void set('keys', { ...app.settings.keys, [key]: event.metaKey ? `⌘+${letter}` : ' ' });
+      return;
+    }
     const held = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'super'].filter(Boolean);
     // One modifier alone would take a normal key away from every app.
     if (held.filter(k => k !== 'shift').length < 1 || held.length < 2) { problem = w('keysTaken'); return render(); }

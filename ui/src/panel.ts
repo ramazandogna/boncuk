@@ -1,4 +1,4 @@
-import { call, on, thumbnail, type Area, type Entry, type Kind, type Pane, type Place, type Snapshot } from './api';
+import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, type Eye, type Icon } from './icons';
 import { complete, permits } from './permits';
@@ -6,6 +6,8 @@ import { clock, decimal, isWord, lower, size, speak, w, type Word } from './word
 
 /** Bars of the waveform for each second. The same number is in the core. */
 const RATE = 12;
+/** Ten seconds, for the button that goes back. */
+const BACK = 10 * RATE;
 /** A short take does not fill the whole width. */
 const LEAST = 72;
 
@@ -37,11 +39,11 @@ const take = {
   playing: 0,
 };
 
-const TOGGLES: [name: 'useMicrophone' | 'useMacSound' | 'useCamera' | 'usePicture', icon: Icon, word: Word, key: string][] = [
-  ['useMicrophone', 'microphone', 'microphone', '⌘+m'],
-  ['useMacSound', 'sound', 'macSound', '⌘+s'],
-  ['useCamera', 'camera', 'camera', '⌘+k'],
-  ['usePicture', 'picture', 'picture', '⌘+g'],
+const TOGGLES: [name: 'useMicrophone' | 'useMacSound' | 'useCamera' | 'usePicture', icon: Icon, word: Word, key: keyof Keys][] = [
+  ['useMicrophone', 'microphone', 'microphone', 'microphone'],
+  ['useMacSound', 'sound', 'macSound', 'macSound'],
+  ['useCamera', 'camera', 'camera', 'camera'],
+  ['usePicture', 'picture', 'picture', 'picture'],
 ];
 
 const phase = () => app.phase.name;
@@ -52,7 +54,7 @@ const asking = (kind: Kind) => app.phase.kind === kind && phase() === 'confirmin
 // Pages
 
 const eyeButton = (action: string, label: string, state: Eye) =>
-  `<button class="eye" data-a="${action}" ${keyed('⌘+r')} aria-label="${label}">${eye(state, count)}</button>`;
+  `<button class="eye" data-a="${action}" ${keyed(app.settings.keys.record)} aria-label="${label}">${eye(state, count)}</button>`;
 const cancelButton = () => `<button class="pl" data-a="cancel" ${keyed('Escape')}>${w('cancel')} ${hint('Escape')}</button>`;
 const startButton = () => `<button class="pl d" data-a="confirm" ${keyed('Enter')}>${w('start')} ${hint('Enter')}</button>`;
 
@@ -78,12 +80,12 @@ function screenPage() {
   const ask = asking('screen');
   const areas: [Area, Word][] = [['display', 'display'], ['window', 'window'], ['region', 'region']];
   return card(`${eyeButton(ask ? 'confirm' : 'ask', ask ? w('start') : w('recordScreen'), ask ? 'ask' : 'calm')}
-    <div class="cp">${ask ? w('startScreen') : `${w('recordScreen')} ${hint('⌘+r')}`}</div>${ask
+    <div class="cp">${ask ? w('startScreen') : `${w('recordScreen')} ${hint(app.settings.keys.record)}`}</div>${ask
       ? `<div class="sb">${summary()}</div><div class="seg" role="group" aria-label="${w('area')}">${areas.map(([area, word]) =>
         `<button data-a="area" data-v="${area}" aria-pressed="${app.settings.area === area}">${w(word)}</button>`).join('')
       }</div><div class="iki">${cancelButton()}${startButton()}</div>`
       : `<div class="tg">${TOGGLES.map(([name, sign, word, key]) =>
-        `<button class="tb" data-a="switch" data-v="${name}" ${keyed(key)} aria-pressed="${app.settings[name]}"><span>${icon(sign)}</span>${w(word)}${hint(key)}</button>`).join('')
+        `<button class="tb" data-a="switch" data-v="${name}" ${keyed(app.settings.keys[key])} aria-pressed="${app.settings[name]}"><span>${icon(sign)}</span>${w(word)}${hint(app.settings.keys[key])}</button>`).join('')
       }</div>`}`);
 }
 
@@ -97,10 +99,10 @@ const waiting = (finishing: boolean) =>
 function recordingBar() {
   const paused = phase() === 'paused';
   return `<div class="bar gl${paused ? ' dr2' : ''}" data-glass>${eyeButton('stop', w('endScreen'), 'live')}
-    <div class="tm"><span data-t>${clock(seconds())}</span> ${hint('⌘+r')}</div>
-    <button class="ib" data-a="pause" ${keyed('⌘+p')} aria-label="${paused ? w('resume') : w('pause')}" style="color:var(--ink)">${icon(paused ? 'play' : 'pause')}${hint('⌘+p')}</button>${
+    <div class="tm"><span data-t>${clock(seconds())}</span> ${hint(app.settings.keys.record)}</div>
+    <button class="ib" data-a="pause" ${keyed(app.settings.keys.pause)} aria-label="${paused ? w('resume') : w('pause')}" style="color:var(--ink)">${icon(paused ? 'play' : 'pause')}${hint(app.settings.keys.pause)}</button>${
     TOGGLES.map(([name, sign, word, key]) =>
-      `<button class="ib" data-a="switch" data-v="${name}" ${keyed(key)} aria-pressed="${app.settings[name]}" aria-label="${w(word)}">${icon(sign, !app.settings[name])}${hint(key)}</button>`).join('')
+      `<button class="ib" data-a="switch" data-v="${name}" ${keyed(app.settings.keys[key])} aria-pressed="${app.settings[name]}" aria-label="${w(word)}">${icon(sign, !app.settings[name])}${hint(app.settings.keys[key])}</button>`).join('')
   }</div>`;
 }
 
@@ -111,7 +113,7 @@ function voicePage() {
   if (!app.voice) {
     if (working) return startingPage();
     return card(`${eyeButton(ask ? 'confirm' : 'ask', ask ? w('start') : w('recordVoice'), ask ? 'ask' : 'calm')}
-      <div class="cp">${ask ? w('startVoice') : `${w('recordVoice')} ${hint('⌘+r')}`}</div>${ask
+      <div class="cp">${ask ? w('startVoice') : `${w('recordVoice')} ${hint(app.settings.keys.record)}`}</div>${ask
         ? `<div class="sb">${microphoneName()}</div><div class="iki">${cancelButton()}${startButton()}</div>`
         : `<div class="lv" aria-hidden="true" style="margin:auto auto 6px">${'<i style="height:3px"></i>'.repeat(14)}</div><div class="sb">${microphoneName()}</div>`}`);
   }
@@ -123,20 +125,22 @@ function voicePage() {
       : selection ? w('selected', decimal((selection[1] - selection[0]) / RATE))
         : w(!n ? 'recordVoice' : atEnd ? 'goOn' : 'recordOver');
   const below = speaking ? w('touchToStop') : ask ? (selection || !atEnd ? w('willReplace') : microphoneName())
-    : w(!n ? 'nothingLeft' : atEnd ? 'dragToSelect' : 'replacesAsYouSpeak');
+    : counting ? '' : w(!n ? 'nothingLeft' : atEnd ? 'dragToSelect' : 'replacesAsYouSpeak');
   const off = speaking || working || !n ? 'disabled' : '';
   return `${nav(speaking || working)}<div class="p gl" data-glass><div class="uc">${ask || counting ? cancelButton()
-    : `<button class="pl sd" data-a="listen" ${keyed(' ')} ${off}>${take.playing ? w('quiet') : w('listen')} ${hint(' ')}</button>`}
+    : `<button class="pl sd" data-a="listen" ${keyed(app.settings.keys.listen)} ${off}>${take.playing ? w('quiet') : w('listen')} ${hint(app.settings.keys.listen)}</button>`}
     ${eyeButton(counting ? 'cancel' : speaking ? 'stop' : ask ? 'confirm' : 'ask', speaking ? w('stop') : title, counting ? 'count' : speaking ? 'live' : ask ? 'ask' : 'calm')}
-    ${ask ? startButton() : `<button class="pl d sd" data-a="done" ${keyed('Enter')} ${off}>${w('done')} ${hint('Enter')}</button>`}</div>
-    <div class="cp">${title}${ask || selection || speaking ? '' : ` ${hint('⌘+r')}`}</div>
+    ${ask ? startButton() : `<button class="pl d sd" data-a="done" ${keyed('Enter')} ${working || !n ? 'disabled' : ''}>${w('done')} ${hint('Enter')}</button>`}</div>
+    <div class="cp">${title}${ask || selection || speaking || counting ? '' : ` ${hint(app.settings.keys.record)}`}</div>
     <div class="ara">${selection && phase() === 'idle'
-      ? `<div class="pop gl" style="left:${Math.min(59, Math.max(41, (selection[0] + selection[1]) / 2 * place))}%"><button data-a="ask" ${keyed('⌘+r')}>${icon('microphone')}${w('sayAgain')} ${hint('⌘+r')}</button><button class="rd" data-a="cut" ${keyed('Backspace')}>${icon('trash')}${w('throwAway')} ${hint('Backspace')}</button></div>`
+      ? `<div class="pop gl" style="left:${Math.min(59, Math.max(41, (selection[0] + selection[1]) / 2 * place))}%"><button data-a="ask" ${keyed(app.settings.keys.record)}>${icon('microphone')}${w('sayAgain')} ${hint(app.settings.keys.record)}</button><button class="rd" data-a="cut" ${keyed('Backspace')}>${icon('trash')}${w('throwAway')} ${hint('Backspace')}</button></div>`
       : `<div class="sb">${below}</div>`}</div>
     <div class="wv">${wave()}</div>
     <div class="ln">${app.voice.canUndo && take.message && !speaking
-      ? `<span role="status">${take.message}</span><button data-a="undo" ${keyed('⌘+z')}>${w('undo')} ${hint('⌘+z')}</button>`
-      : `<span>${clock(head / RATE)}</span>${app.voice.canUndo && !speaking ? `<button data-a="undo" ${keyed('⌘+z')}>${w('undo')} ${hint('⌘+z')}</button>` : ''}<span>${clock(n / RATE)}</span>`}</div></div>`;
+      ? `<span role="status">${take.message}</span><button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>`
+      : `<span>${clock(head / RATE)}</span>${app.voice.canUndo && !speaking ? `<button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>` : ''}<span>${clock(n / RATE)}</span>`}</div>
+    <div class="iki go"><button class="pl" data-a="back" ${keyed(app.settings.keys.back)} ${ask || working || !head ? 'disabled' : ''}>${icon('back')}${w('tenBack')} ${hint(app.settings.keys.back)}</button>
+      <button class="pl" data-a="flip" ${keyed(app.settings.keys.pause)} ${ask || working ? 'disabled' : ''}>${icon(speaking ? 'pause' : 'microphone')}${w(speaking ? 'pause' : 'goOnShort')} ${hint(app.settings.keys.pause)}</button></div></div>`;
 }
 
 function wave() {
@@ -414,7 +418,25 @@ const actions: Record<string, (value: string) => unknown> = {
     return call('set', { key: 'area', value });
   },
   listen: () => void listenFrom(),
-  done() { hush(); return call('finish_voice'); },
+  async done() {
+    hush();
+    if (live('voice')) await call('stop');
+    await call('finish_voice');
+  },
+  /** While speaking the app goes back and on by itself. Else only the place moves. */
+  back() {
+    if (live('voice')) return call('back');
+    hush();
+    Object.assign(take, { head: Math.max(0, take.head - BACK), selection: null });
+    sound('tik');
+    render();
+  },
+  /** Stops speaking, or goes on without asking again. */
+  flip() {
+    if (live('voice')) return call('stop');
+    hush();
+    return call('go_on', { head: take.head, selection: take.selection });
+  },
   cut() {
     const chosen = take.selection;
     if (!chosen) return;
@@ -487,6 +509,7 @@ export async function start() {
   on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
   on('story', () => { story = 0; render(); });
   on('level', level);
+  on('head', head => Object.assign(take, { head, selection: null, fresh: null }));
   on('count', left => { count = left; if (phase() === 'starting') render(); });
   on('key', key => press(page, key, true));
   on('notice', ({ name, detail }) => {

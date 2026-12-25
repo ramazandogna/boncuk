@@ -104,6 +104,7 @@ pub struct Settings {
     pub announcements: bool,
     pub open_shortcut: String,
     pub record_shortcut: String,
+    pub keys: Keys,
     pub story_seen: bool,
     pub permissions_seen: bool,
 
@@ -121,6 +122,69 @@ pub struct Settings {
     /// Seconds since 1970 of the last daily check.
     pub last_check: u64,
     pub last_announcement: String,
+}
+
+/// The keys of the panel that people can change, as the pages write them: `⌘+r`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Keys {
+    pub record: String,
+    pub pause: String,
+    pub back: String,
+    pub listen: String,
+    pub undo: String,
+    pub microphone: String,
+    pub mac_sound: String,
+    pub camera: String,
+    pub picture: String,
+}
+
+impl Default for Keys {
+    fn default() -> Self {
+        Self {
+            record: "⌘+r".into(),
+            pause: "⌘+p".into(),
+            back: "⌘+j".into(),
+            listen: " ".into(),
+            undo: "⌘+z".into(),
+            microphone: "⌘+m".into(),
+            mac_sound: "⌘+s".into(),
+            camera: "⌘+k".into(),
+            picture: "⌘+g".into(),
+        }
+    }
+}
+
+impl Keys {
+    /// Quit, close, copy, select all, settings and the tabs keep their keys.
+    const TAKEN: &str = "qwca,1234";
+
+    /// Every key does one thing. Without ⌘ only Space is free: letters are for typing.
+    fn check(&self) -> Result<(), String> {
+        let all = [
+            &self.record,
+            &self.pause,
+            &self.back,
+            &self.listen,
+            &self.undo,
+            &self.microphone,
+            &self.mac_sound,
+            &self.camera,
+            &self.picture,
+        ];
+        for (i, key) in all.iter().enumerate() {
+            let letter = key.strip_prefix("⌘+").unwrap_or_default();
+            let mut letters = letter.chars();
+            let one = letters.next().is_some_and(|c| !c.is_whitespace() && !c.is_control() && !Self::TAKEN.contains(c));
+            if key.as_str() != " " && !(one && letters.next().is_none() && letter == letter.to_lowercase()) {
+                return Err(format!("{key} cannot be used"));
+            }
+            if all[..i].contains(key) {
+                return Err(format!("{key} is used twice"));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for Settings {
@@ -150,6 +214,7 @@ impl Default for Settings {
             announcements: true,
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
+            keys: Keys::default(),
             story_seen: false,
             permissions_seen: false,
             use_microphone: true,
@@ -198,6 +263,7 @@ impl Settings {
         {
             return Err(format!("{key} is out of range"));
         }
+        next.keys.check()?;
         Ok(next)
     }
 
@@ -245,6 +311,10 @@ mod tests {
         assert!(s.with("keepHours", json!(3)).is_err());
         assert!(s.with("frameRate", json!(240)).is_err());
         assert!(s.with("countdown", json!(9)).is_err());
+        assert!(s.with("keys", json!({"back": "⌘+b"})).is_ok_and(|s| s.keys.back == "⌘+b" && s.keys.record == "⌘+r"));
+        for wrong in ["⌘+r", "⌘+q", "⌘+", "⌘+rr", "b", "⌘+B", ""] {
+            assert!(s.with("keys", json!({"back": wrong})).is_err(), "{wrong}");
+        }
         assert!(s.with("nothing", json!(1)).is_err());
         assert_eq!(KeepHours::ALWAYS.seconds(), None);
     }

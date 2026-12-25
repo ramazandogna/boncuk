@@ -35,6 +35,8 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         resume,
         stop,
         meter,
+        go_on,
+        back,
         cut,
         undo,
         listen,
@@ -118,6 +120,16 @@ fn stop(app: Shared) {
 #[tauri::command(async)]
 fn meter(app: Shared, on: bool) {
     app.set_meter(on);
+}
+
+#[tauri::command(async)]
+fn go_on(app: Shared, head: u64, selection: Option<(u64, u64)>) {
+    app.go_on(head, selection);
+}
+
+#[tauri::command(async)]
+fn back(app: Shared) {
+    app.back();
 }
 
 #[tauri::command(async)]

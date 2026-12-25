@@ -119,6 +119,11 @@ impl Desk {
         if bar >= end * BARS_PER_SECOND / SECOND { end } else { bar_time(bar) }
     }
 
+    /// The bar at a time.
+    pub fn bar_of(&self, time: u64) -> u64 {
+        time.min(self.take.length()) * BARS_PER_SECOND / SECOND
+    }
+
     fn clips(&self) -> Vec<Clip> {
         let mut at = 0;
         let place = |p: &Part| {
