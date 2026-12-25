@@ -27,9 +27,16 @@ const EYE: (f64, f64) = (54.0, 57.0);
 const GAZE: f64 = 6.4;
 /// The eye notices the pointer within this many points.
 const NOTICE: f64 = 280.0;
-/// The small button that puts the bead into the menu bar.
-const CLOSE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="7.500" fill="#0b1433" fill-opacity=".86"/><circle cx="8" cy="8" r="7.200" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".6"/><path d="M5.500 5.500l5 5M10.500 5.500l-5 5" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/></svg>"##;
-const CLOSE_SIZE: f64 = 16.0;
+/// The small button that puts the bead into the menu bar. The wide, almost clear ring
+/// around it is there to be pressed: macOS lets clicks through where nothing is drawn.
+const CLOSE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 24 24" width="32" height="32"><circle cx="8" cy="8" r="11.800" fill="#0b1433" fill-opacity=".07"/><circle cx="8" cy="8" r="7.500" fill="#0b1433" fill-opacity=".86"/><circle cx="8" cy="8" r="7.200" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".6"/><path d="M5.500 5.500l5 5M10.500 5.500l-5 5" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/></svg>"##;
+const CLOSE_SIZE: f64 = 32.0;
+/// The small button shows itself when the pointer comes this near to the eye.
+const NEAR: f64 = 130.0;
+/// The eye of a bead that is stroked: wide, with light in it.
+const HAPPY: &str = r##"<circle cx="54.200" cy="57" r="21" fill="#58b8f0"/><circle cx="54.200" cy="57.500" r="14.500" fill="#070a14"/><circle cx="60" cy="51" r="5.200" fill="#fff"/><circle cx="48.500" cy="63.500" r="2.600" fill="#fff" fill-opacity=".9"/><circle cx="59.500" cy="65" r="1.300" fill="#fff" fill-opacity=".75"/>"##;
+/// So many turns of the pointer over the glass, within so many seconds, are a stroke.
+const STROKE: (usize, f64) = (4, 1.1);
 /// How far it may be pulled past the length of the cord.
 const STRETCH: f64 = 110.0;
 
@@ -75,6 +82,8 @@ pub struct Bead {
     glass: Retained<CALayer>,
     eye: Retained<CALayer>,
     close: Retained<CALayer>,
+    /// A small lip under the notch that the cord is tied to.
+    lip: Retained<CAShapeLayer>,
     cord: [Retained<CAShapeLayer>; 3],
     desk: Cell<Desk>,
     swing: RefCell<Swing>,
@@ -88,6 +97,13 @@ pub struct Bead {
     /// Where the iris is, from the middle of the eye.
     gaze: Cell<(f64, f64)>,
     over: Cell<bool>,
+    /// The pointer is near enough to show the small button.
+    near: Cell<bool>,
+    /// Which way the pointer goes over the glass, and when it turned.
+    turns: RefCell<(f64, Vec<f64>)>,
+    /// Counts the times it was made happy. `None` when it is calm.
+    joy: Cell<Option<u32>>,
+    me: Weak<Self>,
     /// The pointer went down on the small button.
     closing: Cell<bool>,
     /// The last place of the pointer and when, to know how fast it arrives.
@@ -110,7 +126,7 @@ struct Pull {
 impl Bead {
     pub fn new(mtm: MainThreadMarker, desk: Desk, hang: Hang, events: Events) -> Rc<Self> {
         let bead = Rc::new_cyclic(|me: &Weak<Self>| {
-            let me = me.clone();
+            let (me, own) = (me.clone(), me.clone());
             let view = TouchView::new(mtm, move |input| {
                 if let Some(bead) = me.upgrade() {
                     bead.input(input);
@@ -128,6 +144,10 @@ impl Bead {
                 view.base().addSublayer(&layer);
                 layer
             });
+            let lip = CAShapeLayer::new();
+            lip.setFillColor(Some(&NSColor::blackColor().CGColor()));
+            lip.setContentsScale(desk.scale);
+            view.base().addSublayer(&lip);
             // The cord comes from behind the notch, so nothing shows above it.
             view.base().setMasksToBounds(true);
             let glass = CALayer::new();
@@ -154,6 +174,7 @@ impl Bead {
                 glass,
                 eye,
                 close,
+                lip,
                 cord,
                 desk: Cell::new(desk),
                 swing: RefCell::new(Swing::new(hang)),
@@ -163,6 +184,10 @@ impl Bead {
                 home: Cell::new(hang),
                 gaze: Cell::default(),
                 over: Cell::default(),
+                near: Cell::default(),
+                turns: RefCell::default(),
+                joy: Cell::default(),
+                me: own,
                 closing: Cell::default(),
                 seen: Cell::default(),
                 live: Cell::default(),
@@ -187,6 +212,7 @@ impl Bead {
 
     /// Shows a number in the eye before a recording starts, or the pupil again.
     pub fn count(&self, number: Option<u32>) {
+        self.joy.set(None);
         let drawing = match number {
             Some(number) => number_eye(number),
             None => only_eye(if self.live.get() { LIVE } else { CALM }),
@@ -276,7 +302,15 @@ impl Bead {
         if self.follows.get() {
             self.gaze_at(if far < NOTICE { gaze(dx, dy, turn) } else { (0.0, 0.0) });
         }
+        let pulled = self.pull.borrow().is_some();
+        let near = !pulled && (far < NEAR || self.on_close(at));
+        if self.near.replace(near) != near {
+            gently(0.16, || self.close.setOpacity(if near { 1.0 } else { 0.0 }));
+        }
         let over = far < 47.0 * size || self.on_close(at);
+        if over && !pulled && self.is_stroke(at.x - x, now) {
+            self.rejoice();
+        }
         if over && self.pull.borrow().is_none() {
             // Again and again: the app in front sets its own cursor too.
             NSCursor::pointingHandCursor().set();
@@ -290,13 +324,53 @@ impl Bead {
         }
     }
 
+    /// The pointer goes to and fro over the glass, quickly.
+    fn is_stroke(&self, dx: f64, now: f64) -> bool {
+        let (way, turns) = &mut *self.turns.borrow_mut();
+        stroked(way, turns, dx, now)
+    }
+
+    /// It likes that: the eye grows wide and bright, and the bead hops. Never while
+    /// something is recorded, when only the red eye may speak.
+    fn rejoice(&self) {
+        if self.live.get() {
+            return;
+        }
+        let times = self.joy.get().unwrap_or(0) + 1;
+        if self.joy.replace(Some(times)).is_none() {
+            let header = CALM.find('>').map_or(0, |i| i + 1);
+            let eye = svg(&format!("{}{HAPPY}</svg>", &CALM[..header]));
+            at_once(|| set_image(&self.eye, &eye, self.desk.get().scale * 1.5));
+            crate::system::tap();
+            if !reduce_motion() {
+                let home = self.home.get();
+                let mut swing = self.swing.borrow_mut();
+                swing.goal = Hang { cord: home.cord + 2.0, size: home.size * 1.16, ..home };
+                swing.vy -= 170.0;
+                drop(swing);
+                self.wake(false);
+            }
+        }
+        let me = self.me.clone();
+        after(Duration::from_millis(1300), move || {
+            // A later stroke has its own end, and a recording may have begun.
+            if let Some(bead) = me.upgrade().filter(|b| b.joy.get() == Some(times)) {
+                bead.count(None);
+                if bead.over.get() && !reduce_motion() {
+                    let home = bead.home.get();
+                    bead.swing.borrow_mut().goal = Hang { cord: home.cord + 2.0, size: home.size * 1.07, ..home };
+                    bead.wake(false);
+                }
+            }
+        });
+    }
+
     /// The glass comes a little closer, the pupil widens, and it swings along with
     /// the pointer that brushed it.
     fn greet(&self, speed: f64) {
         crate::view::cursor_in_background();
         NSCursor::pointingHandCursor().set();
         crate::system::tap();
-        gently(0.16, || self.close.setOpacity(1.0));
         gently(0.22, || self.eye.setTransform(CATransform3D::new_scale(1.13, 1.13, 1.0)));
         let home = self.home.get();
         let mut swing = self.swing.borrow_mut();
@@ -315,7 +389,6 @@ impl Bead {
             return;
         }
         NSCursor::arrowCursor().set();
-        gently(0.2, || self.close.setOpacity(0.0));
         gently(0.3, || self.eye.setTransform(CATransform3D::new_scale(1.0, 1.0, 1.0)));
         self.swing.borrow_mut().goal = self.home.get();
         if reduce_motion() { self.settle() } else { self.wake(false) }
@@ -335,12 +408,12 @@ impl Bead {
     /// The middle of the small button: beside the hole of the glass.
     fn close_place(&self) -> CGPoint {
         let home = self.home.get();
-        CGPoint::new(home.x + 36.0 * home.size + 4.0, home.cord + 14.0 * home.size)
+        CGPoint::new(home.x + 36.0 * home.size + 8.0, home.cord + 13.0 * home.size)
     }
 
     fn on_close(&self, at: CGPoint) -> bool {
         let place = self.close_place();
-        self.over.get() && (at.x - place.x).hypot(at.y - place.y) < CLOSE_SIZE / 2.0 + 2.0
+        self.near.get() && (at.x - place.x).hypot(at.y - place.y) < CLOSE_SIZE / 2.0
     }
 
     pub fn set_label(&self, label: &str) {
@@ -359,6 +432,7 @@ impl Bead {
             return;
         }
         self.over.set(false);
+        self.near.set(false);
         gently(0.1, || self.close.setOpacity(0.0));
         self.swing.borrow_mut().goal = hang;
         if moved || reduce_motion() || !self.shown.get() { self.settle() } else { self.wake(true) }
@@ -413,6 +487,7 @@ impl Bead {
         }
         if !pull.moved {
             crate::system::tap();
+            self.near.set(false);
             gently(0.12, || self.close.setOpacity(0.0));
         }
         pull.moved = true;
@@ -499,7 +574,8 @@ impl Bead {
             let mut swing = self.swing.borrow_mut();
             swing.rest();
             let size = swing.now.size;
-            let width = BOX.2 * size + 24.0;
+            // The small button is part of it.
+            let width = (BOX.2 * size + 24.0).max((36.0 * size + 8.0 + CLOSE_SIZE / 2.0) * 2.0 + 4.0);
             CGRect::new(
                 CGPoint::new((swing.x - width / 2.0).round(), 0.0),
                 CGSize::new(width, swing.y + (BOX.1 + BOX.3) * size + 10.0),
@@ -532,6 +608,11 @@ impl Bead {
             self.place_eye();
             let place = self.close_place();
             self.close.setPosition(CGPoint::new(place.x - corner.x, place.y - corner.y));
+            let desk = self.desk.get();
+            let home = self.home.get().x;
+            let tied = desk.notch && (home - desk.frame.size.width / 2.0).abs() < 1.0;
+            self.lip.setHidden(!tied);
+            self.lip.setPath(Some(&lip(home - corner.x, 0.8 + size * 0.35)));
             let width = 1.0 + (size - 0.58) * 0.9;
             for ((layer, path), line) in self.cord.iter().zip(swing.cord(corner, width)).zip([6.6, 2.5, 2.5]) {
                 layer.setPath(Some(&path));
@@ -539,6 +620,39 @@ impl Bead {
             }
         });
     }
+}
+
+/// The notch reaches down a little where the cord is tied, with the same soft corners.
+fn lip(x: f64, k: f64) -> CFRetained<CGMutablePath> {
+    let path = CGMutablePath::new();
+    let p = |dx: f64, y: f64| (x + dx * k, y * k);
+    unsafe {
+        let none = std::ptr::null();
+        let curve = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
+            CGMutablePath::add_curve_to_point(Some(&path), none, a.0, a.1, b.0, b.1, c.0, c.1);
+        };
+        CGMutablePath::move_to_point(Some(&path), none, x - 17.0 * k, 0.0);
+        curve(p(-10.0, 0.0), p(-9.5, 1.5), p(-8.0, 4.2));
+        curve(p(-6.8, 6.6), p(-5.0, 7.4), p(0.0, 7.4));
+        curve(p(5.0, 7.4), p(6.8, 6.6), p(8.0, 4.2));
+        curve(p(9.5, 1.5), p(10.0, 0.0), p(17.0, 0.0));
+        CGMutablePath::close_subpath(Some(&path));
+    }
+    path
+}
+
+/// Notes a move over the glass. True when it has turned often enough, quickly enough.
+fn stroked(way: &mut f64, turns: &mut Vec<f64>, dx: f64, now: f64) -> bool {
+    turns.retain(|then| now - then < STROKE.1);
+    // A hand that rests on the mouse trembles.
+    if dx.abs() < 1.5 || dx.signum() == *way {
+        return false;
+    }
+    if *way != 0.0 {
+        turns.push(now);
+    }
+    *way = dx.signum();
+    turns.len() >= STROKE.0
 }
 
 /// The drawing without its iris and pupil, which move on their own.
@@ -836,6 +950,18 @@ mod tests {
         // A quarter turn of the glass: what is right on the screen is up on the glass.
         let (x, y) = gaze(200.0, 0.0, std::f64::consts::FRAC_PI_2);
         assert!(x.abs() < 1e-9 && (y + GAZE).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_quick_stroke_makes_it_happy_and_a_slow_one_does_not() {
+        let stroke = |pause: f64| {
+            let (mut way, mut turns) = (0.0, Vec::new());
+            (0..8).any(|i| stroked(&mut way, &mut turns, if i % 2 == 0 { 9.0 } else { -9.0 }, i as f64 * pause))
+        };
+        assert!(stroke(0.12) && !stroke(0.5));
+        let (mut way, mut turns) = (0.0, Vec::new());
+        assert!(!(0..40).any(|i| stroked(&mut way, &mut turns, if i % 2 == 0 { 1.0 } else { -1.0 }, i as f64 * 0.02)));
+        svg(&format!("{}{HAPPY}</svg>", &CALM[..CALM.find('>').unwrap() + 1]));
     }
 
     #[test]
