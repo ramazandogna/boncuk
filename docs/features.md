@@ -18,19 +18,22 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - The right button opens a menu on the bead and on the icon: open, clipboard, settings, move, quit. Quitting finishes a recording first. **1.0**
 - Before any recording it counts 3, 2, 1. The countdown can be 5 seconds or none, and Esc backs out. **1.0**
 - While recording, the pupil turns red. Nothing else moves. **1.0**
+- With the bead put away, the menu bar icon hangs it again and opens the panel. **1.0**
 - A click anywhere else closes the panel and the settings, unless something is being recorded or asked. **1.0**
 
 ## First run
 
-- A short story, and then the three permissions on one page: screen, microphone, camera. Each has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
-- The Documents folder is the fourth, because macOS guards it too. **1.0**
+- One page says what Boncuk is: it records the screen, records the voice and remembers what you copy. Two more show how, and then the bead gets its place. **1.0**
+- Only the two permissions that every recording needs are asked for at the start: screen and microphone. Each has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
+- The camera and the Documents folder are asked for the first time they are used. **1.0**
 
 ## Screen recording
 
 - Whole screen, one window or a dragged area, chosen in the confirm step. **1.0**
   - What will be recorded lights up and shows its name. A click takes the window under the pointer; a click on the desktop takes that whole display.
   - With an area, a drag chooses it and a plain click still works. With one display, the whole screen needs no click.
-- Starting always asks once (Return starts, Esc cancels). Stopping takes one action. **1.0**
+- Resolution: full, 1440p, 1080p or 720p, in the confirm step and in the settings. It is the most that the short side may have, and a small area is never enlarged. **1.0**
+- Starting always asks once
 - 30, 60 or 120 frames a second. **1.0**
   - 120 is offered only on a 120 Hz display. On a 60 Hz display it would only duplicate frames.
   - At 120, video wider than 2560 pixels is scaled to 2560. See the measurements in [architecture.md](architecture.md#measurements).
@@ -67,7 +70,8 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - After a recording Boncuk asks where to put it. The file is already safe, so cancelling loses nothing. The question can be turned off. **1.0**
 - Only Boncuk's own folders are cleaned up after a while. A recording that was put somewhere else stays. **1.0**
 - Recordings, newest first. A file deleted in Finder disappears from the list. **1.0**
-- A finished recording is copied, ready to paste. Copying something else replaces it, as always on a Mac; one click in the library copies it again. **1.0**
+- A finished recording is copied, ready to paste. Copying something else replaces it, as always on a Mac. **1.0**
+- One click in the library shows a recording in its folder. The player copies it again. **1.0**
 - Keep for: always, 2, 5, 8, 12, 16 or 24 hours, 2 days, 1 week (default). After that it goes to the Trash, never straight to deletion. **1.0**
 - Drop any supported file on the bead to open it. **1.0**
 
@@ -89,6 +93,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Speed from 0.5× to 2× with natural pitch. **1.0**
 - Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. **1.0**
 - Remembers where you stopped. **1.0**
+- Offers once to open every sound and video from now on. Never does it unasked. Finder can take it back. **1.0**
 - Captions made on the device in Turkish, English and Japanese. Needs macOS 26; on older versions the button is not shown. **1.0**
 - Pictures: pinch, scroll or buttons to zoom, drag to move, double-click for full screen. **1.0**
 - Picture in picture and a preview frame on the timeline. **Later**
@@ -106,10 +111,10 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Every tab has the same size. The mark slides to the new tab, and only the page moves. **1.0**
 - Every tab leads to its own page in the settings. **1.0**
 - The keys of the panel can be changed. One key never does two things. **1.0**
-- Interface in Turkish and English, light and dark, usable with the keyboard and VoiceOver. **1.0**
+- Interface in twelve languages: Turkish, English, German, Spanish, French, Portuguese, Russian, Arabic (right to left), Hindi, Chinese, Japanese and Korean. Light and dark, usable with the keyboard and VoiceOver. **1.0**
 - Respects Reduce Motion and Reduce Transparency. **1.0**
 - Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
-- Checks for an update once a day, downloads quietly and installs on quit. Never while recording. **1.0**
+- Looks for an update once a day and says when there is one. Downloads and installs it only when asked, and never while recording. A download must carry the project's signature. The check can be turned off. **1.0**
 - Announcements come from a file in this repository, once a day, and can be turned off. **1.0**
 - The Boncuk name sits quietly in the player, the viewer and settings. It is never put on your recordings. **1.0**
 

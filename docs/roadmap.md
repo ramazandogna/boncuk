@@ -28,6 +28,7 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 
 ## 4. Screen
 - [x] Whole screen, window, area
+- [x] Resolution: full, 1440p, 1080p, 720p
 - [x] 30, 60 and 120 frames, pause
 - [ ] Camera and picture: shapes, resize, grid, magnet (the picture shows; the rest is written but not tried)
 
@@ -55,10 +56,11 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [ ] Menu of the right button (it opens; its choices were not tried by hand)
 
 ## 8. Release
-- [x] English and Turkish
+- [x] Twelve languages (every page was looked at for labels that do not fit; no native speaker has read them)
 - [ ] VoiceOver, Reduce Motion (written, not tried)
 - [ ] Announcements (written, not tried against the published file)
-- [ ] Updates
+- [x] Updates (from a server on the same Mac, not from GitHub yet)
+- [ ] Boncuk as the player that opens sound and video (written; it changes the Mac's settings, so it was not tried)
 - [ ] Signed DMG, Homebrew, website
 
 ## After 1.0

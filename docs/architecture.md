@@ -15,7 +15,7 @@ Status: being built, in the order of the [roadmap](roadmap.md). The hard part is
 | Noise removal | `nnnoiseless` | Pure Rust, offline. The five steps are mix ratios between raw and cleaned sound |
 | Loudness | `ebur128` and a limiter | The standard measurement |
 | Captions | macOS Speech | On the device, no model to download with the app |
-| Updates | Tauri updater | Signed with the project's own key |
+| Updates | Tauri updater | Signed with the project's own key. The archive holds an app with the same signing requirement, so permissions stay |
 
 **No ffmpeg.** It would add tens of megabytes and licence questions for formats Boncuk does not need. The price is no mkv or webm.
 
@@ -61,6 +61,8 @@ scripts/           trying the real app without a person at the mouse
 9. **A drag starts in the page and belongs to macOS.** WebKit cannot drag files out, so the page asks and `crates/mac/src/drag.rs` starts the session. When the button was let go in between, macOS gives no session although its header promises one; that case is allowed for.
 10. **A start can be taken back.** Choosing on the screen and the countdown happen in `starting`. Each start has a number, so a countdown that was cancelled cannot start a newer recording.
 
+11. **A window that takes clicks must not outlive its reason.** The shade of the picker says that it wants clicks, because macOS gives a click on a clear place to the app below, and the area that is drawn is a clear place. So the shade leaves the screen when the picker is dropped, not only when it is answered.
+
 One private call is used: `CGSSetConnectionProperty`, so that the cursor can change over the bead while another app is in front. It is looked up when it runs. If macOS drops it, only the cursor stays as it was.
 
 ## Proven by experiment
@@ -96,7 +98,28 @@ What this taught us:
 
 - Tauri tells windows apart by their address. A window made in the moment another one closes can get the same address and is thrown away in its place, so we wait 60 ms before making one.
 - Ask AVFoundation for little-endian samples. An AIFF file otherwise keeps its own order and turns into noise.
+- Ask ScreenCaptureKit for all windows, not only those on the screen. With the bead put away Boncuk shows nothing when a recording starts, and an app that shows nothing is missing from the short list, so it cannot be left out of the picture.
+- Commands of the pages run on threads that drive the network. Waiting for the network there is a panic, so looking for an update has a thread of its own.
 - macOS asks again, from time to time, whether an app may record the screen without the system's own window picker. That question is not ours and cannot be turned off.
+
+Run on 26 December 2026, the same way:
+
+| What | Result |
+|---|---|
+| An area drawn with the mouse | Before, the click went to the app below and nothing could be drawn. Now 640 × 360 points give a file of 1280 × 720 |
+| The same area of 1600 × 900 points at full, 1080p | 2560 × 1440, 1920 × 1080. A smaller area at 720p is 1280 × 720 |
+| Start with the bead put away | Records. The menu bar icon hangs the bead again and opens the panel |
+| At rest, panel open | 0.0 to 0.2% CPU |
+
+**Update, from a server on the same Mac**, 0.1.0 to 0.1.1, with test builds:
+
+| What | Result |
+|---|---|
+| An archive with one byte too many | Refused. The app stays as it was and says so |
+| Update pressed while recording | Nothing happens to the recording |
+| A good archive | Installed and opened again as 0.1.1. Screen and microphone are still allowed |
+
+Not tried: an update from a real release on GitHub.
 
 ## Shrink, step by step
 
