@@ -129,6 +129,16 @@ Not tried: an update from a real release on GitHub.
 4. Raise the quality until the worst sample passes, then encode the whole file. Sound is copied, not encoded again.
 5. If the result is not at least 10% smaller, keep the original and say so.
 
+## Render, step by step
+
+1. The person chooses a goal, and leaves the rest open or fixes it.
+2. For a size, the bits a second follow from the length. What was left open becomes the first of these that has enough bits for each pixel: full, 1440 or 1080 lines, then 30 frames, then 720 lines.
+3. Five separate seconds are encoded with the quality to estimate the size. When a very good copy is already below the size, quality decides and the space stays unused.
+4. The whole file is encoded with that quality, or with that average rate. The chip keeps an average only roughly, so a copy above the size is written again with less, at most four times.
+5. AAC sound is copied, unless a rate was chosen or the size is so small that the picture needs the room.
+
+The draft lies in Boncuk's own data folder. There is one job at a time; it belongs to the app and not to the page.
+
 ## Measurements
 
 Taken on 25 December 2026 on an M2 Pro, macOS 27.2.
@@ -151,6 +161,21 @@ This is why 120 is limited to 2560 pixels wide. The limit should be tested again
 | Scaled to 75%, 30 frames | 0.9 MB | 0.988 | 2.1 s |
 
 One synthetic clip is not proof for every video. Real recordings with a camera will shrink less. Software x265 gave 3.0 MB at 0.994, about the same trade, so the hardware encoder is good enough.
+
+**Rendering** a synthetic screen recording of one minute, 3456 × 2234, 60 frames, ProRes 422 HQ, 11.7 GB (26 December 2026). It scrolls coloured text beside a round camera picture full of noise:
+
+| Choice | Result | Size | Time |
+|---|---|---|---|
+| 10 MB, H.265 | 1670 × 1080, 30 frames | 9.6 MB | 17 s |
+| 10 MB, H.264 | 1114 × 720, 30 frames | 8.8 MB | 17 s |
+| 10 MB, H.265, full size and 60 frames by hand | 3456 × 2234, 60 frames | 9.8 MB | not noted |
+| 25 MB, H.265 | 1670 × 1080, 60 frames | 23.4 MB | 20 s |
+| Balanced, H.265 | 3456 × 2234, 60 frames | 80 MB | 45 s |
+| High, H.265 | 3456 × 2234, 60 frames | 311 MB | 60 s |
+
+Text in the 10 MB copy was compared with the original by eye on one frame, and was as easy to read. The source is this large because ProRes hardly compresses. A recording of Boncuk is H.265 from the start, so it cannot shrink a thousand times again.
+
+The estimate for "balanced" was 86 MB once and 103 MB another time.
 
 **Also checked:** notch size, the macOS glass view, the ⌃⌥B and ⌃⌥R global shortcuts, and Turkish, English and Japanese in the list of supported dictation languages.
 

@@ -30,6 +30,7 @@ Most recorders are either a full editing suite or a bare button. Boncuk does the
 | **Camera and picture** | Four camera shapes, resizing with a locked ratio, nine positions, grid and magnet. |
 | **Player** | Video, sound and pictures. Double-click for full screen, speed, number keys to jump, on-device captions. |
 | **Shrink** | Smaller files checked against the original before they are saved. |
+| **Render** | Drop a video or a sound, say how small it should be, and choose the resolution, H.265 or H.264, frames and sound if you like. |
 | **Private** | No account, no server, no tracking. Recordings stay on your Mac. |
 
 The full list, with the exact behaviour of each one, is in [docs/features.md](docs/features.md).

@@ -106,7 +106,18 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - If the result would not be meaningfully smaller, Boncuk says so and keeps the original. **1.0**
 - The original file is never replaced. **1.0**
 
+## Render
+
+- A tab of its own, left of the clipboard. Drop a video or a sound on it, choose a file, or take one of the last two recordings. **1.0**
+- Two ways to say how small: a quality (high, balanced, small) or a size that the copy stays below (100, 50, 25 or 10 MB). **1.0**
+- Resolution, H.265 or H.264, frames and sound can be chosen by hand. On automatic, a small size lowers the frames and the resolution only as far as it has to. **1.0**
+- Shows the expected size before anything is written, in red when it is larger than the file. A size that cannot be reached is refused at once. **1.0**
+- Goes on with the panel closed, waits while something is recorded, and leaves nothing behind when it is cancelled. **1.0**
+- The original file is never changed. **1.0**
+
 ## Everywhere
+
+- Everything that can be pressed shows the hand. **1.0**
 
 - Every tab has the same size. The mark slides to the new tab, and only the page moves. **1.0**
 - Every tab leads to its own page in the settings. **1.0**

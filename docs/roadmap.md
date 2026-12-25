@@ -40,6 +40,7 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 
 ## 6. Shrink
 - [x] Video with checked quality, sound, pictures
+- [x] Render tab: size, resolution, codec, frames, sound (files were dropped by the trial driver, not yet by hand from Finder)
 
 ## 7. Feel, keys and clipboard
 A box is ticked where the running app was driven and looked at. The rest has unit tests, and its pages were tried in a headless browser.
