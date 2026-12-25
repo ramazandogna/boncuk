@@ -240,6 +240,8 @@ function syncTake(was?: Snapshot) {
     if (!wasLive) begin();
     return;
   }
+  // The app adds the new part in a moment. Until then the bars drawn here are right.
+  if (app.phase.kind === 'voice' && phase() === 'finishing') return;
   const bars = app.voice?.bars ?? [];
   if (wasLive || was?.phase.name === 'finishing') {
     if (take.fresh && take.mode !== 'end') {

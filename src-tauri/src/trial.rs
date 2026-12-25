@@ -76,7 +76,11 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
             let (x, y): (f64, f64) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
             return ask_stage(&app.handle, move |stage| mouse(stage.main_thread(), kind, x, y));
         }
-        "windows" => return ask_stage(&app.handle, |stage| windows(stage.main_thread())),
+        "windows" => {
+            let pages: Vec<_> = app.handle.webview_windows().into_keys().collect();
+            let shown = ask_stage(&app.handle, |stage| windows(stage.main_thread()))?;
+            return Some(format!("pages {}; {shown}", pages.join(" ")));
+        }
         _ => return None,
     }
     Some("ok".into())

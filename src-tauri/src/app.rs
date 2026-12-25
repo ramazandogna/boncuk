@@ -878,7 +878,7 @@ impl App {
         if let Some(window) = self.handle.get_webview_window("player") {
             let _ = window.emit("open", &entry);
             let _ = window.set_focus();
-            return;
+            return self.make_room();
         }
         self.make_window("player", &entry.name, 760.0, 560.0, true);
     }
@@ -899,12 +899,15 @@ impl App {
         self.sound("ac", 1.0);
         if let Some(window) = self.handle.get_webview_window("settings") {
             let _ = window.set_focus();
-            return;
+            return self.make_room();
         }
         self.make_window("settings", "Boncuk", 700.0, 480.0, false);
     }
 
     fn make_window(self: &Arc<Self>, name: &'static str, title: &str, width: f64, height: f64, resizable: bool) {
+        // Tauri knows windows by their address. A window made in the moment another one
+        // closes can get its address, and is then thrown away in its place.
+        std::thread::sleep(Duration::from_millis(60));
         let made = WebviewWindowBuilder::new(&self.handle, name, WebviewUrl::App(format!("index.html?view={name}").into()))
             .title(title)
             .inner_size(width, height)
@@ -919,9 +922,25 @@ impl App {
         match made {
             Ok(window) => {
                 let _ = window.set_focus();
+                self.make_room();
             }
             Err(e) => self.notice("failed", e.to_string()),
         }
+    }
+
+    /// The panel floats above everything, so it steps aside for a window. The bar of a
+    /// recording is small and stays.
+    fn make_room(self: &Arc<Self>) {
+        if self.lock().phase.is_busy() {
+            return;
+        }
+        let app = self.clone();
+        on_stage(&self.handle, move |stage| {
+            if stage.is_open() {
+                stage.close_panel();
+                app.panel_closed();
+            }
+        });
     }
 
     pub fn finish_story(self: &Arc<Self>) {

@@ -7,6 +7,7 @@
 #   trial.sh stop           ends the app that `start` started
 set -eu
 cd "$(dirname "$0")/.."
+PATH="$HOME/.cargo/bin:$PATH"
 id=com.ramazandogna.boncuk.proof
 folder="$PWD/target/trial-app"
 app="$PWD/target/debug/bundle/macos/Boncuk.app"
