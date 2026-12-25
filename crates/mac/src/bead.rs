@@ -37,6 +37,9 @@ const NEAR: f64 = 130.0;
 const HAPPY: &str = r##"<circle cx="54.200" cy="57" r="21" fill="#58b8f0"/><circle cx="54.200" cy="57.500" r="14.500" fill="#070a14"/><circle cx="60" cy="51" r="5.200" fill="#fff"/><circle cx="48.500" cy="63.500" r="2.600" fill="#fff" fill-opacity=".9"/><circle cx="59.500" cy="65" r="1.300" fill="#fff" fill-opacity=".75"/>"##;
 /// It is happy when the pointer comes this near.
 const GUEST: f64 = 84.0;
+/// The eye takes this long to grow, and becomes this much wider.
+const GROW: f64 = 0.55;
+const WIDER: f64 = 1.4;
 /// How far it may be pulled past the length of the cord.
 const STRETCH: f64 = 110.0;
 
@@ -81,6 +84,8 @@ pub struct Bead {
     view: Retained<TouchView>,
     glass: Retained<CALayer>,
     eye: Retained<CALayer>,
+    /// The happy eye, which lies over the calm one.
+    joy: Retained<CALayer>,
     close: Retained<CALayer>,
     /// A small lip under the notch that the cord is tied to.
     lip: Retained<CAShapeLayer>,
@@ -97,6 +102,8 @@ pub struct Bead {
     /// Where the iris is, from the middle of the eye.
     gaze: Cell<(f64, f64)>,
     over: Cell<bool>,
+    /// How the hand changes the size of the eye: a little wider under the pointer.
+    lean: Cell<f64>,
     /// The pointer is near enough to show the small button.
     near: Cell<bool>,
     happy: Cell<bool>,
@@ -158,6 +165,10 @@ impl Bead {
             let eye = CALayer::new();
             eye.setAnchorPoint(CGPoint::new((EYE.0 - BOX.0) / BOX.2, (EYE.1 - BOX.1) / BOX.3));
             glass.addSublayer(&eye);
+            let joy = CALayer::new();
+            joy.setAnchorPoint(eye.anchorPoint());
+            joy.setOpacity(0.0);
+            glass.addSublayer(&joy);
             let close = CALayer::new();
             close.setOpacity(0.0);
             close.setBounds(rect(0.0, 0.0, CLOSE_SIZE, CLOSE_SIZE));
@@ -171,6 +182,7 @@ impl Bead {
                 view,
                 glass,
                 eye,
+                joy,
                 close,
                 lip,
                 cord,
@@ -182,6 +194,7 @@ impl Bead {
                 home: Cell::new(hang),
                 gaze: Cell::default(),
                 over: Cell::default(),
+                lean: Cell::new(1.0),
                 near: Cell::default(),
                 happy: Cell::default(),
                 counting: Cell::default(),
@@ -194,7 +207,11 @@ impl Bead {
                 events,
             }
         });
-        at_once(|| set_image(&bead.glass, &svg(&without_eye()), desk.scale * 1.5));
+        at_once(|| {
+            set_image(&bead.glass, &svg(&without_eye()), desk.scale * 1.5);
+            set_image(&bead.joy, &svg(&happy_eye()), desk.scale * 1.5);
+            bead.size_eye();
+        });
         bead.set_live(false);
         bead.settle();
         bead.panel.orderFrontRegardless();
@@ -210,7 +227,7 @@ impl Bead {
     /// Shows a number in the eye before a recording starts, or the pupil again.
     pub fn count(&self, number: Option<u32>) {
         self.counting.set(number.is_some());
-        self.happy.set(false);
+        self.cheer(false);
         match number {
             Some(number) => at_once(|| set_image(&self.eye, &svg(&number_eye(number)), self.desk.get().scale * 1.5)),
             None => self.show_eye(),
@@ -328,8 +345,10 @@ impl Bead {
         if self.happy.replace(happy) == happy {
             return;
         }
-        self.show_eye();
-        self.place_eye();
+        gently(if happy { GROW } else { GROW * 0.8 }, || {
+            self.size_eye();
+            self.place_eye();
+        });
         if happy && !reduce_motion() {
             self.swing.borrow_mut().vy -= 120.0;
             self.wake(false);
@@ -337,11 +356,27 @@ impl Bead {
     }
 
     fn show_eye(&self) {
-        let drawing = match (self.happy.get(), self.live.get()) {
-            (true, _) => happy_eye(),
-            (_, live) => only_eye(if live { LIVE } else { CALM }),
-        };
+        let drawing = only_eye(if self.live.get() { LIVE } else { CALM });
         at_once(|| set_image(&self.eye, &svg(&drawing), self.desk.get().scale * 1.5));
+    }
+
+    /// The calm and the happy eye lie on each other. Both grow and shrink together while one
+    /// fades into the other, so the pupil widens and nothing jumps.
+    fn size_eye(&self) {
+        let happy = self.happy.get();
+        // The happy one is already wide, and must stay inside the white.
+        let lean = if happy { self.lean.get().min(1.05) } else { self.lean.get() };
+        for (layer, size, seen) in
+            [(&self.eye, if happy { WIDER } else { 1.0 }, !happy), (&self.joy, if happy { 1.0 } else { 1.0 / WIDER }, happy)]
+        {
+            layer.setTransform(CATransform3D::new_scale(size * lean, size * lean, 1.0));
+            layer.setOpacity(if seen { 1.0 } else { 0.0 });
+        }
+    }
+
+    fn lean(&self, seconds: f64, lean: f64) {
+        self.lean.set(lean);
+        gently(seconds, || self.size_eye());
     }
 
     /// The glass comes a little closer, the pupil widens, and it swings along with
@@ -350,7 +385,7 @@ impl Bead {
         crate::view::cursor_in_background();
         NSCursor::pointingHandCursor().set();
         crate::system::tap();
-        gently(0.22, || self.eye.setTransform(CATransform3D::new_scale(1.13, 1.13, 1.0)));
+        self.lean(0.3, 1.13);
         let home = self.home.get();
         let mut swing = self.swing.borrow_mut();
         swing.goal = Hang { cord: home.cord + 2.0, size: home.size * 1.07, ..home };
@@ -368,7 +403,7 @@ impl Bead {
             return;
         }
         NSCursor::arrowCursor().set();
-        gently(0.3, || self.eye.setTransform(CATransform3D::new_scale(1.0, 1.0, 1.0)));
+        self.lean(0.3, 1.0);
         self.swing.borrow_mut().goal = self.home.get();
         if reduce_motion() { self.settle() } else { self.wake(false) }
     }
@@ -384,7 +419,9 @@ impl Bead {
         // A wide iris has less room in the white.
         let room = if self.happy.get() { 0.4 } else { 1.0 };
         let gaze = (self.gaze.get().0 * room, self.gaze.get().1 * room);
-        self.eye.setPosition(CGPoint::new((EYE.0 - BOX.0 + gaze.0) * size, (EYE.1 - BOX.1 + gaze.1) * size));
+        let place = CGPoint::new((EYE.0 - BOX.0 + gaze.0) * size, (EYE.1 - BOX.1 + gaze.1) * size);
+        self.eye.setPosition(place);
+        self.joy.setPosition(place);
     }
 
     /// The middle of the small button: beside the hole of the glass.
@@ -439,7 +476,7 @@ impl Bead {
                 *self.pull.borrow_mut() = Some(Pull { grip, start: at, moved: false, trail: Vec::new() });
                 drop(swing);
                 NSCursor::closedHandCursor().set();
-                gently(0.08, || self.eye.setTransform(CATransform3D::new_scale(0.94, 0.94, 1.0)));
+                self.lean(0.08, 0.94);
             }
             Input::Drag(_) if self.closing.get() => {}
             Input::Drag(at) => {
@@ -494,7 +531,7 @@ impl Bead {
     fn release(&self) {
         let Some(pull) = self.pull.borrow_mut().take() else { return };
         NSCursor::pointingHandCursor().set();
-        gently(0.2, || self.eye.setTransform(CATransform3D::new_scale(1.13, 1.13, 1.0)));
+        self.lean(0.2, 1.13);
         if !pull.moved {
             return (self.events.click)();
         }
@@ -587,6 +624,7 @@ impl Bead {
             let shadow = unsafe { CGPath::with_ellipse_in_rect(round, std::ptr::null()) };
             self.glass.setShadowPath(Some(&shadow));
             self.eye.setBounds(CGRect::new(CGPoint::new(0.0, 0.0), bounds));
+            self.joy.setBounds(CGRect::new(CGPoint::new(0.0, 0.0), bounds));
             self.place_eye();
             let place = self.close_place();
             self.close.setPosition(CGPoint::new(place.x - corner.x, place.y - corner.y));
