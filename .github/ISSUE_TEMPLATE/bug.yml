@@ -1,0 +1,24 @@
+name: Something is wrong
+description: Report a problem in the app or the prototype. İsterseniz Türkçe yazın.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: "1. Open…\n2. Click…"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Mac, macOS and Boncuk version
+      placeholder: MacBook Pro M2, macOS 27.2, Boncuk 0.1
+    validations:
+      required: true

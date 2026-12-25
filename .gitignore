@@ -1,0 +1,38 @@
+# Private notes stay on the author's machine
+/PLAN.md
+/notes/
+CLAUDE.md
+.claude/
+
+# Rust and Tauri (Cargo.lock is committed on purpose: this is an app)
+target/
+gen/schemas/
+
+# Web
+node_modules/
+dist/
+
+# Packages, signing keys and secrets
+*.dmg
+*.app/
+*.p12
+*.p8
+*.cer
+*.key
+*.mobileprovision
+.env*
+
+# Recordings made while testing
+*.wav
+*.m4a
+*.mov
+*.mp4
+# Interface sounds are part of the project
+!/design/prototype/s/*.wav
+!/ui/sounds/*.wav
+
+# System and editor
+.DS_Store
+.idea/
+.vscode/
+*.log

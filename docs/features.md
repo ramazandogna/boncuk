@@ -1,0 +1,83 @@
+# Features
+
+This is the agreed behaviour of version 1. If the code and this page disagree, one of them has a bug.
+
+Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled.
+
+## The bead
+
+- Hangs from the notch on a red cord. On a Mac without a notch, or by choice, it hangs left or right in the menu bar. **1.0**
+- One click opens the panel, one click closes it. The app in front stays in front. **1.0**
+- It moves only when you pull it. At rest nothing is drawn. **1.0**
+- While recording, the pupil turns red. Nothing else moves. **1.0**
+
+## Screen recording
+
+- Whole screen, one window or a dragged area, chosen in the confirm step. **1.0**
+- Starting always asks once (Return starts, Esc cancels). Stopping takes one action. **1.0**
+- 30, 60 or 120 frames a second. **1.0**
+  - 120 is offered only on a 120 Hz display. On a 60 Hz display it would only duplicate frames.
+  - At 120, video wider than 2560 pixels is scaled to 2560. See the measurements in [architecture.md](architecture.md#measurements).
+- Pause and resume. The paused time is not in the video. **1.0**
+- Microphone, Mac sound, camera and picture can be switched at any moment while recording. **1.0**
+- Microphone and Mac sound are kept as separate tracks until the recording is finished, so noise removal never touches the Mac's sound. **1.0**
+- The bead, the panel and the grid are never in the video. The camera and the picture always are. **1.0**
+- If the app or the Mac stops suddenly, the recording up to the last few seconds opens normally. **1.0**
+- A warning when the disk is close to full, and a clean stop before it is. **1.0**
+- Highlighted clicks and shown keystrokes. **Later**
+
+## Camera and picture
+
+- Camera shapes: circle, square, portrait, wide. **1.0**
+- Resize from any corner. The ratio is locked and the opposite corner stays still. **1.0**
+- Nine-point placement, grid and magnet, arrow keys for 1 pixel, Shift and arrow for 10. **1.0**
+- The picture can be replaced without losing its size and place. **1.0**
+
+## Voice recording
+
+- Choose the microphone and watch its level before starting. **1.0**
+- Tap a point and record: the old sound is replaced as you speak. **1.0**
+- Select a part, then **say it again** (the new part may be longer or shorter) or **throw it away**. **1.0**
+- Every change can be undone. The original take is never modified. **1.0**
+- Noise removal: off, light, medium, strong, very strong. **1.0**
+- Softer plosives (the wind in P and B). It reduces them; it cannot remove them all. **1.0**
+- Level: YouTube (-14 LUFS), narration (-16 LUFS) or untouched. **1.0**
+
+## Library
+
+- Recordings, newest first. A file deleted in Finder disappears from the list. **1.0**
+- A finished recording is copied, ready to paste. Copying something else replaces it, as always on a Mac; one click in the library copies it again. **1.0**
+- Keep for: always, 2, 5, 8, 12, 16 or 24 hours, 2 days, 1 week (default). After that it goes to the Trash, never straight to deletion. **1.0**
+- Drop any supported file on the bead to open it. **1.0**
+
+## Player and picture viewer
+
+- Opens mp4, mov, m4a, mp3, wav and the picture formats macOS reads. mkv and webm are not supported. **1.0**
+- Double-click or ⌃⌘F for full screen, Esc to leave. Controls fade while playing. The video is never cropped. **1.0**
+- Speed from 0.5× to 2× with natural pitch. **1.0**
+- Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. **1.0**
+- Remembers where you stopped. **1.0**
+- Captions made on the device in Turkish, English and Japanese. Needs macOS 26; on older versions the button is not shown. **1.0**
+- Pictures: pinch, scroll or buttons to zoom, drag to move, double-click for full screen. **1.0**
+- Picture in picture and a preview frame on the timeline. **Later**
+
+## Shrink
+
+- Three choices, each with an estimated size: **looks the same**, **very close**, **for sharing**. **1.0**
+- The first two keep the resolution, frame rate, colour and original sound. Only "for sharing" may scale down. **1.0**
+- Quality is checked, not assumed. Samples are encoded and compared with the original, and quality is raised until the target is met. **1.0**
+- If the result would not be meaningfully smaller, Boncuk says so and keeps the original. **1.0**
+- The original file is never replaced. **1.0**
+
+## Everywhere
+
+- Interface in Turkish and English, light and dark, usable with the keyboard and VoiceOver. **1.0**
+- Respects Reduce Motion and Reduce Transparency. **1.0**
+- Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
+- Checks for an update once a day, downloads quietly and installs on quit. Never while recording. **1.0**
+- Announcements come from a file in this repository, once a day, and can be turned off. **1.0**
+- The Boncuk name sits quietly in the player, the viewer and settings. It is never put on your recordings. **1.0**
+
+## Not planned
+
+Timeline editing, effects, cloud storage, accounts, analytics.

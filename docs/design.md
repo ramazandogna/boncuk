@@ -1,0 +1,66 @@
+# Design
+
+The source of truth is the [prototype](../design/prototype/index.html). The [screens](../design/screens) are rendered from it.
+
+## Idea
+
+A *nazar boncuğu* is a glass eye against the evil eye. It hangs in the place people value most. On a Mac, that is the notch. The eye is also the record button: the same rings, the same place, on every tab.
+
+## Rules
+
+1. **One main thing on each screen.** Everything else is quieter.
+2. **Things appear where they are needed.** The camera's shapes sit under the camera. "Say it again" sits on the selected sound.
+3. **Starting asks, stopping does not.**
+4. **Say what will happen.** "Record over from here?" and not "Are you sure?".
+5. **Nothing jumps.** The panel keeps its height between tabs. The eye keeps its place.
+6. **Motion follows the hand.** The panel fades in 140 ms and moves 4 pixels. The bead swings only if pulled.
+
+## Bead
+
+Slightly uneven cobalt glass, white, light blue, black pupil. A hole at the top with a braided red cord through it. Not a teardrop, no lashes, no face. Files: [boncuk.svg](../design/icon/boncuk.svg), [boncuk-recording.svg](../design/icon/boncuk-recording.svg).
+
+## Colour
+
+| Name | Light | Dark | Use |
+|---|---|---|---|
+| Ink | `#0b1433` | `#eef2fc` | Text |
+| Muted | `#4b5674` | `#a7b1cb` | Secondary text, shortcuts |
+| Cobalt | `#1238b0` | `#2b56da` | Active controls |
+| Sky | `#4aa9e4` | `#4aa9e4` | Iris |
+| Red | `#c8342a` | `#ec6a5f` | Cord, recording, throwing away |
+
+Red means recording or removing. It is never decoration.
+
+## Measures
+
+- Panel: 344 wide, 330 high, 18 padding, 28 corner radius. The tab strip and the settings button together are exactly as wide as the panel.
+- Record eye: 104. Toggles: 46 in four equal columns. Smallest target: 32.
+- Text: the system font at 15 for controls, 14 for notes, 10 for shortcuts.
+
+## Shortcuts
+
+- With the panel open, shortcuts use ⌘. A single letter never does anything.
+- Only two work from every app: ⌃⌥B and ⌃⌥R. Both can be changed.
+- Return presses the main button, Esc backs out, Space plays.
+- The label on a button and the key that works come from the same value, so they cannot disagree.
+
+## Sound
+
+Nine sounds, all the same piece of glass at different pitches, 0.07 to 0.42 seconds. They are computed by [sounds.py](../design/tools/sounds.py): no samples and no licences to track. Opening rises, closing falls. Starting rises, stopping falls.
+
+## Words
+
+- Short, plain, polite. Turkish uses "siz".
+- Verbs people use: say it again, throw away, shrink. Not re-take, delete region, transcode.
+- Messages say what happened and offer the way back: "1.7 s thrown away. Undo".
+
+## Changing the design
+
+1. Edit `design/prototype/index.html` and check it in light and dark.
+2. Render the screens again:
+
+```bash
+node design/tools/screens.mjs
+```
+
+3. Commit the prototype and the screens together. Sounds are made with `python3 design/tools/sounds.py design/prototype/s`.
