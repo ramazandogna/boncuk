@@ -1,13 +1,19 @@
 //! Everything Boncuk asks of macOS.
 
+pub mod bead;
 pub mod captions;
 pub mod capture;
+pub mod host;
 pub mod media;
 pub mod microphone;
+pub mod overlay;
+pub mod picker;
 pub mod picture;
+pub mod playback;
 pub mod session;
 pub mod shrink;
 pub mod system;
+pub mod view;
 pub mod voice;
 
 mod ffi;

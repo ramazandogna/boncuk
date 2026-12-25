@@ -1,0 +1,55 @@
+//! What macOS windows say. The panel has its own words, in `ui/src/words.ts`.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tongue {
+    Tr,
+    En,
+}
+
+macro_rules! words {
+    ($($name:ident: $tr:literal, $en:literal;)*) => {
+        impl Tongue {
+            $(pub fn $name(self) -> &'static str {
+                match self { Tongue::Tr => $tr, Tongue::En => $en }
+            })*
+        }
+    };
+}
+
+words! {
+    bead: "Boncuk: paneli aç veya kapat", "Boncuk: open or close the panel";
+    camera: "Kamera, ok tuşlarıyla taşınır", "Camera, moves with the arrow keys";
+    picture: "Görsel, ok tuşlarıyla taşınır", "Picture, moves with the arrow keys";
+    circle: "Daire", "Circle";
+    square: "Kare", "Square";
+    portrait: "Dikey", "Portrait";
+    wide: "Geniş", "Wide";
+    change_picture: "Görseli değiştir", "Change the picture";
+    put: "Yerleştir", "Place";
+    grid: "Izgara ve mıknatıs", "Grid and magnet";
+    pick_window: "Kaydedilecek pencereye dokunun", "Click the window to record";
+    pick_region: "Kaydedilecek alanı sürükleyerek seçin", "Drag over the area to record";
+    pick_cancel: "Vazgeçmek için esc", "Esc to go back";
+    screen_recording: "Ekran kaydı", "Screen recording";
+    voice_recording: "Ses kaydı", "Voice recording";
+    small: "küçük", "small";
+}
+
+pub const PLACES: [(&str, &str); 9] = [
+    ("Sol üst", "Top left"),
+    ("Üst", "Top"),
+    ("Sağ üst", "Top right"),
+    ("Sol", "Left"),
+    ("Orta", "Middle"),
+    ("Sağ", "Right"),
+    ("Sol alt", "Bottom left"),
+    ("Alt", "Bottom"),
+    ("Sağ alt", "Bottom right"),
+];
+
+impl Tongue {
+    pub fn place(self, index: usize) -> &'static str {
+        let (tr, en) = PLACES[index];
+        if self == Tongue::Tr { tr } else { en }
+    }
+}
