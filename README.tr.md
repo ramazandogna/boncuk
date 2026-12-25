@@ -3,7 +3,7 @@
 <p align="center">Mac'inizin çentiğine asılan küçük ekran ve ses kaydedici.</p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/features.md">Özellikler</a> · <a href="docs/architecture.md">Mimari</a> · <a href="docs/design.md">Tasarım</a> · <a href="docs/roadmap.md">Yol haritası</a> · <a href="CONTRIBUTING.md">Katkı</a></p>
 
-> **Durum: tasarım bitti, uygulama henüz yazılmadı.** Şu an kurulacak bir şey yok. Çalışan prototipi açabilir, planı okuyabilir, [yol haritasından](docs/roadmap.md) bir iş seçebilirsiniz.
+> **Durum: uygulama çalışıyor ama yayımlanmadı.** Henüz imzalı bir indirme yok. [Kendiniz derleyebilir](CONTRIBUTING.md#build-and-run) ya da prototipi açabilirsiniz. Nelerin denendiği, nelerin denenmediği [yol haritasında](docs/roadmap.md) yazıyor.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/screens/dark/desktop.webp">
@@ -20,7 +20,7 @@ Kayıt uygulamalarının çoğu ya koca bir düzenleme programı ya da tek bir d
 - **Ekranda yüzünüz ve bir görsel olsun istiyorsunuz.** Sürükleyin, boyutlandırın, ızgaraya oturtun, kayıt sürerken açıp kapatın.
 - **Dosya göndermek için çok büyük.** Küçültün, aynı görünsün.
 
-## Neler yapacak
+## Neler yapıyor
 
 | | |
 |---|---|

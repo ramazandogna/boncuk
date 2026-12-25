@@ -3,7 +3,7 @@
 <p align="center">A small screen and voice recorder that hangs from your Mac's notch.</p>
 <p align="center"><a href="README.tr.md">Türkçe</a> · <a href="docs/features.md">Features</a> · <a href="docs/architecture.md">Architecture</a> · <a href="docs/design.md">Design</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 
-> **Status: the design is finished, the app is not built yet.** There is nothing to install today. You can open the working prototype, read the plan, and pick a task from the [roadmap](docs/roadmap.md).
+> **Status: the app works, but it is not released.** There is no signed download yet. You can [build it yourself](CONTRIBUTING.md#build-and-run) or open the prototype. The [roadmap](docs/roadmap.md) says what has been tried and what has not.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/screens/dark/desktop.webp">
@@ -20,7 +20,7 @@ Most recorders are either a full editing suite or a bare button. Boncuk does the
 - **You need your face and a picture on screen.** Drag them, resize them, snap them to a grid, and switch them on and off while recording.
 - **The file is too big to send.** Shrink it and keep it looking the same.
 
-## What it will do
+## What it does
 
 | | |
 |---|---|

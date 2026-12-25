@@ -27,7 +27,7 @@ build)
 start)
   mkdir -p "$folder"
   rm -f "$folder/in" "$folder/out"
-  open -n --env "BONCUK_TRIAL=$folder" --stdout "$folder/log" --stderr "$folder/log" "$app"
+  open -g -n --env "BONCUK_TRIAL=$folder" --stdout "$folder/log" --stderr "$folder/log" "$app"
   ;;
 do)
   shift

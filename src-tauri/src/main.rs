@@ -10,6 +10,8 @@ mod voice;
 
 fn main() {
     tauri::Builder::default()
+        // It starts with the Mac, behind whatever the person is doing.
+        .activate_ignoring_other_apps(false)
         .plugin(app::shortcuts())
         .invoke_handler(commands::all())
         .setup(|tauri| app::App::start(tauri).map_err(Into::into))

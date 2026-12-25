@@ -19,6 +19,25 @@ pub fn rect(x: f64, y: f64, w: f64, h: f64) -> CGRect {
     CGRect::new(CGPoint::new(x, y), CGSize::new(w, h))
 }
 
+#[cfg(debug_assertions)]
+thread_local!(static PRETENDED: std::cell::Cell<Option<CGPoint>> = const { std::cell::Cell::new(None) });
+
+/// Puts the pointer somewhere for a trial. Development builds only.
+#[cfg(debug_assertions)]
+pub fn pretend_pointer(at: Option<CGPoint>) {
+    PRETENDED.set(at);
+}
+
+/// Where the pointer is now, from the top left of the main display. Not from the
+/// event: a window that is being dragged moves under its own events.
+pub fn pointer(mtm: MainThreadMarker) -> CGPoint {
+    #[cfg(debug_assertions)]
+    if let Some(at) = PRETENDED.get() {
+        return at;
+    }
+    flip(mtm, CGRect::new(NSEvent::mouseLocation(), Default::default())).origin
+}
+
 /// Turns a rectangle over, between our way of counting and AppKit's.
 pub fn flip(mtm: MainThreadMarker, r: CGRect) -> CGRect {
     let height = NSScreen::screens(mtm).firstObject().map_or(0.0, |s| s.frame().size.height);
@@ -192,7 +211,7 @@ impl TouchView {
     }
 
     fn pointer(&self) -> CGPoint {
-        flip(self.mtm(), CGRect::new(NSEvent::mouseLocation(), CGSize::new(0.0, 0.0))).origin
+        pointer(self.mtm())
     }
 
     fn key(&self, event: &NSEvent) {

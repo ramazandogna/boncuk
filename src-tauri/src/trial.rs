@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use boncuk_mac::view::flip;
+use boncuk_mac::view::{flip, pretend_pointer};
 use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::{NSPoint, NSProcessInfo};
 use tauri::Manager;
@@ -116,6 +116,7 @@ fn mouse(mtm: objc2::MainThreadMarker, kind: NSEventType, x: f64, y: f64) -> Str
         HELD.set(objc2_app_kit::NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(point, 0, mtm));
     }
     let Some(window) = app.windowWithWindowNumber(HELD.get()) else { return "another app is there".into() };
+    pretend_pointer(Some(NSPoint::new(x, y)));
     let place = window.convertPointFromScreen(point);
     let time = NSProcessInfo::processInfo().systemUptime();
     let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(

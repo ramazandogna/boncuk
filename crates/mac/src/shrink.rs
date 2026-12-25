@@ -8,7 +8,9 @@ use boncuk_core::ssim::{Plane, ssim};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2_av_foundation::*;
-use objc2_avf_audio::{AVFormatIDKey, AVLinearPCMBitDepthKey, AVLinearPCMIsFloatKey, AVLinearPCMIsNonInterleaved};
+use objc2_avf_audio::{
+    AVFormatIDKey, AVLinearPCMBitDepthKey, AVLinearPCMIsBigEndianKey, AVLinearPCMIsFloatKey, AVLinearPCMIsNonInterleaved,
+};
 use objc2_core_audio_types::kAudioFormatLinearPCM;
 use objc2_core_media::{CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetDimensions};
 use objc2_core_video::*;
@@ -76,6 +78,8 @@ impl Plan {
                 (sizes, qualities)
             }
         };
+        // A choice that hardly saves anything is not a choice.
+        let sizes = sizes.map(|size| size.filter(|s| *s < bytes / 20 * 19));
         Ok(Self { bytes, sizes, qualities })
     }
 
@@ -430,6 +434,8 @@ pub(crate) fn decoded_sound() -> Retained<NSDictionary<NSString, AnyObject>> {
             (AVFormatIDKey.unwrap(), &NSNumber::new_u32(kAudioFormatLinearPCM)),
             (AVLinearPCMBitDepthKey.unwrap(), &NSNumber::new_u32(32)),
             (AVLinearPCMIsFloatKey.unwrap(), &NSNumber::new_bool(true)),
+            // Without this an AIFF file keeps its own order, and turns into noise.
+            (AVLinearPCMIsBigEndianKey.unwrap(), &NSNumber::new_bool(false)),
             (AVLinearPCMIsNonInterleaved.unwrap(), &NSNumber::new_bool(false)),
         ])
     }

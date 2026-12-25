@@ -34,14 +34,15 @@ flowchart LR
   Disk --> Export[Export: noise, level, shrink]
 ```
 
-Planned folders:
+Folders:
 
 ```
 crates/core/       recording state, takes, retention, settings. No platform code, fully tested
 crates/mac/        ScreenCaptureKit, AVFoundation, AppKit
-src-tauri/         app shell: windows, shortcuts, updates
+src-tauri/         app shell: windows, shortcuts, what happens when
 ui/                panel, player, settings
 design/            prototype, screens, icon, sounds
+scripts/           trying the real app without a person at the mouse
 ```
 
 ## Rules
@@ -71,6 +72,24 @@ What this taught us:
 - Set the capture colour space to sRGB. The default is the display's own space, which the file then labels as BT.709, and every colour shifts.
 - An ad-hoc signature with an explicit requirement on the bundle identifier keeps the permissions after a rebuild. This is for local builds only.
 - Not tried yet: a crash while the screen is completely still, and other Macs.
+
+## The app, tried as a whole
+
+Run on 25 December 2026 on the same Mac with `scripts/trial.sh`. It presses the real buttons in the real app, but it is not a hand on a mouse.
+
+| What | Result |
+|---|---|
+| Record with a pause of 1.5 s | The pause is not in the length. 3456 × 2234, decodes to the end, copied as a file, raw session in the Trash |
+| Whole screen, window, area; 30, 60 and 120 | All made a file that opens. 120 is written at 2560 × 1654 |
+| `kill -9` while recording the screen and while speaking | Both came back at the next start. The screen recording lost less than a second |
+| Focus | The app in front stays in front when Boncuk starts, when the panel opens and while it records |
+| At rest, panel closed | 0 s of CPU time in over 15 s |
+
+What this taught us:
+
+- Tauri tells windows apart by their address. A window made in the moment another one closes can get the same address and is thrown away in its place, so we wait 60 ms before making one.
+- Ask AVFoundation for little-endian samples. An AIFF file otherwise keeps its own order and turns into noise.
+- macOS asks again, from time to time, whether an app may record the screen without the system's own window picker. That question is not ours and cannot be turned off.
 
 ## Shrink, step by step
 
@@ -111,4 +130,5 @@ One synthetic clip is not proof for every video. Real recordings with a camera w
 |---|---|
 | Without an Apple Developer ID, macOS may forget the screen recording permission after each update | Sign releases before the first public version |
 | The official Homebrew cask list does not accept apps that fail Gatekeeper | Same answer: signed and notarised releases |
+| Estimated sizes are too high for clips of a few seconds (1.3 MB said, 0.8 MB made) | Measure on long recordings before changing the formula |
 | Caption accuracy in Turkish is not measured | Test with real recordings before promising it |

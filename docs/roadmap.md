@@ -13,32 +13,38 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 - [x] Stop the app by force while recording and open what was saved
 
 ## 2. Bead and panel
-- [ ] Project skeleton, checks on every pull request
-- [ ] Bead on the notch, left and right, and on Macs without a notch
-- [ ] Panel that does not take focus from the front app
-- [ ] Global shortcuts, settings, first-run story
+- [x] Project skeleton
+- [ ] Checks on every pull request (written in `.github/workflows/check.yml`, not run on GitHub yet)
+- [x] Bead on the notch, left and right
+- [ ] Bead on Macs without a notch
+- [x] Panel that does not take focus from the front app
+- [x] Settings, first-run story
+- [ ] Global shortcuts (they register, and a taken one is refused; nobody has pressed them yet)
 
 ## 3. Voice
-- [ ] Record, stop, listen
-- [ ] Record over, say again, throw away, undo
-- [ ] Noise removal, softer plosives, level
+- [x] Record, stop, listen
+- [x] Record over, say again, throw away, undo
+- [ ] Noise removal, softer plosives, level (tested with made-up sound, not judged by ear on a real voice)
 
 ## 4. Screen
-- [ ] Whole screen, window, area
-- [ ] 30, 60 and 120 frames, pause
-- [ ] Camera and picture: shapes, resize, grid, magnet
+- [x] Whole screen, window, area
+- [x] 30, 60 and 120 frames, pause
+- [ ] Camera and picture: shapes, resize, grid, magnet (the picture shows; the rest is written but not tried)
 
 ## 5. Library and player
-- [ ] Library, retention, clipboard
-- [ ] Player with full screen, speed and keys; picture viewer
-- [ ] Captions
+- [x] Library, retention, clipboard
+- [x] Player with speed and keys; picture viewer
+- [ ] Full screen
+- [x] Captions (tried with synthetic Turkish, English and Japanese speech)
 
 ## 6. Shrink
-- [ ] Video with checked quality, sound, pictures
+- [x] Video with checked quality, sound, pictures
 
 ## 7. Release
-- [ ] English and Turkish, VoiceOver, Reduce Motion
-- [ ] Updates and announcements
+- [x] English and Turkish
+- [ ] VoiceOver, Reduce Motion (written, not tried)
+- [ ] Announcements (written, not tried against the published file)
+- [ ] Updates
 - [ ] Signed DMG, Homebrew, website
 
 ## After 1.0

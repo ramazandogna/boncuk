@@ -14,14 +14,17 @@ use objc2_quartz_core::{CALayer, CAShapeLayer, kCAFillRuleEvenOdd};
 
 use crate::capture::{Target, WindowId};
 use crate::overlay::color;
-use crate::view::{Input, Panel, TouchView, at_once, flip, rect};
+use crate::view::{Input, Panel, TouchView, at_once, flip, pointer, rect};
 
 const SMALLEST: f64 = 40.0;
 
 type Answer = Box<dyn FnOnce(Option<Target>)>;
 
+/// The cover of one display: its window, the shade, the edge of the choice, its frame.
+type Cover = (Retained<Panel>, Retained<CAShapeLayer>, Retained<CALayer>, CGRect);
+
 pub struct Picker {
-    panels: RefCell<Vec<(Retained<Panel>, Retained<CAShapeLayer>, Retained<CALayer>, CGRect)>>,
+    panels: RefCell<Vec<Cover>>,
     windows: Vec<(WindowId, CGRect)>,
     from: Cell<Option<CGPoint>>,
     chosen: Cell<Option<Target>>,
@@ -73,7 +76,7 @@ impl Picker {
             panel.makeKeyAndOrderFront(None);
         }
         if !region {
-            picker.hover(flip(mtm, CGRect::new(NSEvent::mouseLocation(), Default::default())).origin);
+            picker.hover(pointer(mtm));
         }
         picker
     }
