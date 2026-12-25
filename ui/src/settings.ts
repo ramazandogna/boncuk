@@ -37,6 +37,8 @@ const pick = (key: keyof Settings, label: string, choices: Choice[], note = '') 
 
 const named = (values: [string, Word][]): Choice[] => values.map(([value, word]) => [value, w(word)]);
 
+const countdown = () => pick('countdown', w('countdown'), [[0, w('countdownOff')], [3, '3'], [5, '5']], w('countdownNote'));
+
 /** `ctrl+alt+KeyB` as people know it: ⌃⌥B. */
 const keysName = (keys: string) => keys.split('+').map(k => ({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')).join('');
 
@@ -52,11 +54,11 @@ const pages: Record<Section, () => string> = {
     + toggle('followPointer', w('followPointer'), w('followNote')) + toggle('breeze', w('breeze'), w('breezeNote')),
   screenSettings: () => choose('quality', w('quality'), named([['best', 'best'], ['high', 'high'], ['balanced', 'balanced']]))
     + choose('frameRate', w('smoothness'), [30, 60, 120].map((f): Choice => [f, w('frames', `${f}`), f === 120 && !app.fastDisplay]), w('fastNote'))
-    + toggle('grid', w('grid'), w('gridNote')) + toggle('showCursor', w('cursor')),
+    + countdown() + toggle('grid', w('grid'), w('gridNote')) + toggle('showCursor', w('cursor')),
   voiceSettings: () => choose('microphone', w('microphone'), [['', w('macChoice')], ...devices.map((d): Choice => [d.id, d.name])])
     + choose('noise', w('noise'), named([['off', 'off'], ['light', 'light'], ['medium', 'medium'], ['strong', 'strong'], ['veryStrong', 'veryStrong']]))
     + choose('loudness', w('loudness'), named([['youtube', 'youtube'], ['narration', 'narration'], ['untouched', 'untouched']]))
-    + toggle('softenPlosives', w('plosives'), w('plosivesNote')),
+    + countdown() + toggle('softenPlosives', w('plosives'), w('plosivesNote')),
   player: () => toggle('digitSeek', w('digits'), w('digitsNote'))
     + choose('startSpeed', w('startSpeed'), [.5, 1, 1.25, 1.5, 2].map((s): Choice => [s, speedName(s)]))
     + (app.captions ? choose('captionLanguage', w('captionLanguage'), named([['tr', 'turkish'], ['en', 'english'], ['ja', 'japanese']]), w('captionNote')) : ''),

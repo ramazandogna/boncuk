@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use boncuk_core::settings::Area;
 use boncuk_core::words::Tongue;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -14,29 +15,60 @@ use objc2_quartz_core::{CALayer, CAShapeLayer, kCAFillRuleEvenOdd};
 
 use crate::capture::{Target, WindowId};
 use crate::overlay::color;
-use crate::view::{Input, Panel, TouchView, at_once, flip, pointer, rect};
+use crate::view::{Input, Panel, TouchView, at_once, display_id, flip, holds, pointer, rect};
 
 const SMALLEST: f64 = 40.0;
+/// A hand that clicks moves a little. Further than this is a drag.
+const SLIP: f64 = 6.0;
 
 type Answer = Box<dyn FnOnce(Option<Target>)>;
 
-/// The cover of one display: its window, the shade, the edge of the choice, its frame.
-type Cover = (Retained<Panel>, Retained<CAShapeLayer>, Retained<CALayer>, CGRect);
+/// The cover of one display.
+struct Cover {
+    panel: Retained<Panel>,
+    shade: Retained<CAShapeLayer>,
+    edge: Retained<CALayer>,
+    /// What would be recorded, in words.
+    name: Retained<NSTextField>,
+    hints: [Retained<NSTextField>; 2],
+    display: Display,
+}
 
+struct Display {
+    id: u32,
+    name: String,
+    frame: CGRect,
+}
+
+struct Window {
+    id: WindowId,
+    name: String,
+    frame: CGRect,
+}
+
+/// One click chooses a window, or the whole display when it lands on the desktop or
+/// the menu bar. With `Area::Region` a drag chooses an area, and a click still works.
 pub struct Picker {
-    panels: RefCell<Vec<Cover>>,
-    windows: Vec<(WindowId, CGRect)>,
+    covers: Vec<Cover>,
+    windows: Vec<Window>,
     from: Cell<Option<CGPoint>>,
     chosen: Cell<Option<Target>>,
     answer: RefCell<Option<Answer>>,
-    region: bool,
+    area: Area,
 }
 
 impl Picker {
-    /// Calls `answer` once: with a window or an area, or with `None` after Esc.
-    pub fn open(mtm: MainThreadMarker, region: bool, tongue: Tongue, answer: impl FnOnce(Option<Target>) + 'static) -> Rc<Self> {
+    /// Calls `answer` once: with what was chosen, or with `None` after Esc.
+    pub fn open(mtm: MainThreadMarker, area: Area, tongue: Tongue, answer: impl FnOnce(Option<Target>) + 'static) -> Rc<Self> {
+        let (title, below) = match area {
+            Area::Display => (tongue.pick_display(), tongue.pick_cancel()),
+            Area::Window => (tongue.pick_window(), tongue.pick_desktop()),
+            Area::Region => (tongue.pick_region(), tongue.pick_click()),
+        };
+        // Before our own covers are there.
+        let windows = if area == Area::Display { Vec::new() } else { windows() };
         let picker = Rc::new_cyclic(|me: &Weak<Self>| {
-            let mut panels = Vec::new();
+            let mut covers = Vec::new();
             for screen in NSScreen::screens(mtm).iter() {
                 let me = me.clone();
                 let view = TouchView::new(mtm, move |input| {
@@ -44,7 +76,7 @@ impl Picker {
                         me.input(input);
                     }
                 });
-                view.set_cursor(if region { NSCursor::crosshairCursor() } else { NSCursor::pointingHandCursor() });
+                view.set_cursor(if area == Area::Region { NSCursor::crosshairCursor() } else { NSCursor::pointingHandCursor() });
                 let frame = flip(mtm, screen.frame());
                 let panel = Panel::floating(mtm, &view, 3);
                 panel.place(frame);
@@ -54,62 +86,76 @@ impl Picker {
                 shade.setFillColor(Some(&color(0x05080f, 0.45).CGColor()));
                 shade.setFillRule(unsafe { kCAFillRuleEvenOdd });
                 let edge = CALayer::new();
-                edge.setBorderWidth(2.0);
+                edge.setBorderWidth(3.0);
+                edge.setCornerRadius(4.0);
                 edge.setBorderColor(Some(&color(0x4aa9e4, 1.0).CGColor()));
                 view.base().addSublayer(&shade);
                 view.base().addSublayer(&edge);
-                hint(mtm, &view, frame, if region { tongue.pick_region() } else { tongue.pick_window() }, tongue.pick_cancel());
+                let hints = [(title, 24.0, -30.0), (below, 14.0, 8.0)].map(|(text, size, y)| {
+                    let label = words(mtm, &view, size);
+                    label.setStringValue(&NSString::from_str(text));
+                    label.setFrame(rect(0.0, frame.size.height / 2.0 + y, frame.size.width, 34.0));
+                    label
+                });
+                let name = words(mtm, &view, 15.0);
+                name.setWantsLayer(true);
+                if let Some(layer) = name.layer() {
+                    layer.setBackgroundColor(Some(&color(0x1238b0, 0.95).CGColor()));
+                    layer.setCornerRadius(12.0);
+                }
+                name.setHidden(true);
                 panel.orderFrontRegardless();
-                panels.push((panel, shade, edge, frame));
+                let display = Display { id: display_id(&screen), name: screen.localizedName().to_string(), frame };
+                covers.push(Cover { panel, shade, edge, name, hints, display });
             }
             Self {
-                panels: RefCell::new(panels),
-                windows: if region { Vec::new() } else { windows() },
+                covers,
+                windows,
                 from: Cell::default(),
                 chosen: Cell::default(),
                 answer: RefCell::new(Some(Box::new(answer))),
-                region,
+                area,
             }
         });
+        if let Some(cover) = picker.covers.first() {
+            cover.panel.makeKeyAndOrderFront(None);
+        }
         picker.draw();
-        if let Some((panel, ..)) = picker.panels.borrow().first() {
-            panel.makeKeyAndOrderFront(None);
-        }
-        if !region {
-            picker.hover(pointer(mtm));
-        }
+        picker.hover(pointer(mtm));
         picker
     }
 
     fn input(&self, input: Input) {
         match input {
             Input::Key { code: 53, .. } => self.finish(None),
-            Input::Move(at) if !self.region => self.hover(at),
-            Input::Down(at) if self.region => self.from.set(Some(at)),
-            Input::Drag(at) if self.region => {
+            Input::Move(at) => self.hover(at),
+            Input::Down(at) => self.from.set(Some(at)),
+            Input::Drag(at) if self.area == Area::Region => {
                 let Some(from) = self.from.get() else { return };
+                let dragging = matches!(self.chosen.get(), Some(Target::Region(_)));
+                if !dragging && (at.x - from.x).hypot(at.y - from.y) < SLIP {
+                    return;
+                }
                 // An area lives on one display: the one where the drag began.
-                let panels = self.panels.borrow();
-                let Some((.., screen)) = panels.iter().find(|p| holds(p.3, from)) else { return };
+                let Some(screen) = self.covers.iter().map(|c| c.display.frame).find(|f| holds(*f, from)) else { return };
                 let x = at.x.clamp(screen.origin.x, screen.origin.x + screen.size.width);
                 let y = at.y.clamp(screen.origin.y, screen.origin.y + screen.size.height);
                 let area = rect(from.x.min(x), from.y.min(y), (from.x - x).abs(), (from.y - y).abs());
-                drop(panels);
                 self.chosen.set(Some(Target::Region(area)));
                 self.draw();
             }
             Input::Up(at) => {
-                if !self.region {
-                    self.hover(at);
-                }
+                self.from.set(None);
                 match self.chosen.get() {
-                    // A slip of the hand is not an area.
-                    Some(Target::Region(r)) if r.size.width < SMALLEST || r.size.height < SMALLEST => {
-                        self.chosen.set(None);
-                        self.draw();
+                    // Too small to be meant.
+                    Some(Target::Region(r)) if r.size.width < SMALLEST || r.size.height < SMALLEST => self.hover(at),
+                    Some(target @ Target::Region(_)) => self.finish(Some(target)),
+                    _ => {
+                        self.hover(at);
+                        if let Some(target) = self.chosen.get() {
+                            self.finish(Some(target));
+                        }
                     }
-                    Some(target) => self.finish(Some(target)),
-                    None => {}
                 }
             }
             _ => {}
@@ -117,38 +163,60 @@ impl Picker {
     }
 
     fn hover(&self, at: CGPoint) {
-        let found = self.windows.iter().find(|(_, frame)| holds(*frame, at));
-        let target = found.map(|(id, frame)| Target::Window { id: *id, frame: *frame });
+        let window = self.windows.iter().find(|w| holds(w.frame, at));
+        let display = || self.covers.iter().find(|c| holds(c.display.frame, at)).map(|c| Target::Display(c.display.id));
+        let target = window.map(|w| Target::Window { id: w.id, frame: w.frame }).or_else(display);
         if self.chosen.replace(target) != target {
             self.draw();
         }
     }
 
+    /// Where the choice is and what it is called. An area shows its size.
+    fn describe(&self) -> Option<(CGRect, String)> {
+        Some(match self.chosen.get()? {
+            Target::Region(r) => (r, format!("{:.0} × {:.0}", r.size.width, r.size.height)),
+            Target::Window { id, frame } => (frame, self.windows.iter().find(|w| w.id == id)?.name.clone()),
+            Target::Display(id) => {
+                let display = &self.covers.iter().find(|c| c.display.id == id)?.display;
+                (display.frame, display.name.clone())
+            }
+        })
+    }
+
     fn draw(&self) {
-        let area = match self.chosen.get() {
-            Some(Target::Region(r) | Target::Window { frame: r, .. }) => Some(r),
-            _ => None,
-        };
+        let choice = self.describe();
+        let dragging = matches!(self.chosen.get(), Some(Target::Region(_)));
         at_once(|| {
-            for (_, shade, edge, screen) in self.panels.borrow().iter() {
+            for cover in &self.covers {
+                let screen = cover.display.frame;
                 let path = CGMutablePath::new();
                 let whole = rect(0.0, 0.0, screen.size.width, screen.size.height);
                 unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), whole) };
-                let here =
-                    area.map(|a| rect(a.origin.x - screen.origin.x, a.origin.y - screen.origin.y, a.size.width, a.size.height));
-                if let Some(here) = here {
-                    unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), here) };
-                    edge.setFrame(rect(here.origin.x - 2.0, here.origin.y - 2.0, here.size.width + 4.0, here.size.height + 4.0));
+                let here = choice.as_ref().and_then(|(r, name)| Some((part(*r, screen)?, name)));
+                if let Some((here, name)) = &here {
+                    unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), *here) };
+                    cover.edge.setFrame(*here);
+                    cover.name.setStringValue(&NSString::from_str(name));
+                    let width = (cover.name.intrinsicContentSize().width + 28.0).min(420.0);
+                    // Below the hints, which are in the middle of the display.
+                    let x =
+                        (here.origin.x + (here.size.width - width) / 2.0).clamp(8.0, (screen.size.width - width - 8.0).max(8.0));
+                    let y = (here.origin.y + here.size.height - 46.0).max(here.origin.y + 6.0);
+                    cover.name.setFrame(rect(x, y, width, 24.0));
                 }
-                edge.setHidden(here.is_none());
-                shade.setPath(Some(&path));
+                cover.edge.setHidden(here.is_none());
+                cover.name.setHidden(here.is_none());
+                cover.shade.setPath(Some(&path));
+                for hint in &cover.hints {
+                    hint.setHidden(dragging);
+                }
             }
         });
     }
 
     fn finish(&self, target: Option<Target>) {
-        for (panel, ..) in self.panels.borrow().iter() {
-            panel.orderOut(None);
+        for cover in &self.covers {
+            cover.panel.orderOut(None);
         }
         let answer = self.answer.borrow_mut().take();
         if let Some(answer) = answer {
@@ -157,27 +225,30 @@ impl Picker {
     }
 }
 
-fn holds(r: CGRect, p: CGPoint) -> bool {
-    p.x >= r.origin.x && p.y >= r.origin.y && p.x <= r.origin.x + r.size.width && p.y <= r.origin.y + r.size.height
+/// The part of a rectangle that is on this display, counted from its corner.
+fn part(r: CGRect, screen: CGRect) -> Option<CGRect> {
+    let (left, top) = (r.origin.x.max(screen.origin.x), r.origin.y.max(screen.origin.y));
+    let right = (r.origin.x + r.size.width).min(screen.origin.x + screen.size.width);
+    let bottom = (r.origin.y + r.size.height).min(screen.origin.y + screen.size.height);
+    (right > left && bottom > top).then(|| rect(left - screen.origin.x, top - screen.origin.y, right - left, bottom - top))
 }
 
-fn hint(mtm: MainThreadMarker, view: &TouchView, screen: CGRect, text: &str, below: &str) {
-    for (text, size, y) in [(text, 24.0, 0.0), (below, 14.0, 36.0)] {
-        let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
-        label.setFont(Some(&NSFont::systemFontOfSize_weight(size, unsafe { NSFontWeightSemibold })));
-        label.setTextColor(Some(&NSColor::whiteColor()));
-        label.setAlignment(NSTextAlignment::Center);
-        label.setFrame(rect(0.0, screen.size.height / 2.0 - 30.0 + y, screen.size.width, 34.0));
-        view.addSubview(&label);
-    }
+fn words(mtm: MainThreadMarker, view: &TouchView, size: f64) -> Retained<NSTextField> {
+    let label = NSTextField::labelWithString(&NSString::from_str(""), mtm);
+    label.setFont(Some(&NSFont::systemFontOfSize_weight(size, unsafe { NSFontWeightSemibold })));
+    label.setTextColor(Some(&NSColor::whiteColor()));
+    label.setAlignment(NSTextAlignment::Center);
+    label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    view.addSubview(&label);
+    label
 }
 
 /// Ordinary windows of other apps, from front to back.
-fn windows() -> Vec<(WindowId, CGRect)> {
+fn windows() -> Vec<Window> {
     each_window(CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements, 0)
         .filter(|w| w.layer == 0 && w.owner != std::process::id() as i64)
         .filter(|w| w.frame.size.width >= SMALLEST && w.frame.size.height >= SMALLEST)
-        .map(|w| (w.id, w.frame))
+        .map(|w| Window { id: w.id, name: w.name, frame: w.frame })
         .collect()
 }
 
@@ -190,6 +261,8 @@ struct Listed {
     id: WindowId,
     layer: i64,
     owner: i64,
+    /// The app it belongs to.
+    name: String,
     frame: CGRect,
 }
 
@@ -215,9 +288,26 @@ fn each_window(option: CGWindowListOption, relative: WindowId) -> impl Iterator<
                 else {
                     continue;
                 };
-                found.push(Listed { id: id as WindowId, layer, owner, frame });
+                let name = about.value((&raw const *kCGWindowOwnerName).cast()).cast::<CFString>().as_ref();
+                let name = name.map(|n| n.to_string()).unwrap_or_default();
+                found.push(Listed { id: id as WindowId, layer, owner, name, frame });
             }
         }
     }
     found.into_iter()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_is_cut_at_the_edge_of_the_display() {
+        let left = rect(0.0, 0.0, 1000.0, 800.0);
+        let right = rect(1000.0, -200.0, 1920.0, 1080.0);
+        let window = rect(900.0, 100.0, 300.0, 200.0);
+        assert_eq!(part(window, left), Some(rect(900.0, 100.0, 100.0, 200.0)));
+        assert_eq!(part(window, right), Some(rect(0.0, 300.0, 200.0, 200.0)));
+        assert_eq!(part(rect(0.0, 0.0, 50.0, 50.0), right), None);
+    }
 }

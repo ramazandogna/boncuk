@@ -18,6 +18,7 @@ use boncuk_mac::picker::{Picker, window_frame};
 use boncuk_mac::playback::Playback;
 use boncuk_mac::shrink::Plan;
 use boncuk_mac::system::{self, Grant, Permission};
+use boncuk_mac::view::Desk as Display;
 use boncuk_mac::voice::Voice;
 use boncuk_mac::{media, session};
 use serde::Serialize;
@@ -49,6 +50,8 @@ pub struct App {
 struct Inner {
     settings: Settings,
     phase: Phase,
+    /// Counts the starts, so that an old countdown cannot start a newer recording.
+    attempt: u64,
     recording: Option<Recording>,
     session: PathBuf,
     voice: Desk,
@@ -151,6 +154,7 @@ impl App {
             inner: Mutex::new(Inner {
                 settings: settings.clone(),
                 phase: Phase::Idle,
+                attempt: 0,
                 recording: None,
                 session: PathBuf::new(),
                 voice,
@@ -540,22 +544,58 @@ impl App {
         if !self.step(Action::Confirm) {
             return;
         }
-        let result = match kind {
-            Kind::Screen => self.start_screen(),
-            Kind::Voice => self.start_voice(head, selection),
+        let attempt = {
+            let mut inner = self.lock();
+            inner.attempt += 1;
+            inner.attempt
         };
-        match result {
-            Ok(true) => {}
-            Ok(false) => {
+        let result = match kind {
+            Kind::Screen => self.start_screen(attempt),
+            Kind::Voice => self.start_voice(attempt, head, selection),
+        };
+        if !matches!(result, Ok(true)) {
+            if self.is_starting(attempt) {
                 self.step(Action::Cancel);
-                self.show_overlays();
             }
-            Err(e) => {
-                self.step(Action::Cancel);
-                self.show_overlays();
-                self.notice("failed", e);
+            if kind == Kind::Screen {
+                on_stage(&self.handle, |stage| {
+                    stage.film(None);
+                });
+            }
+            self.show_overlays();
+        }
+        if let Err(e) = result {
+            self.notice("failed", e);
+        }
+    }
+
+    /// False as soon as the person has backed out.
+    fn is_starting(&self, attempt: u64) -> bool {
+        let inner = self.lock();
+        inner.attempt == attempt && matches!(inner.phase, Phase::Starting(_))
+    }
+
+    /// Three, two, one, in the eye of the bead and in the panel. `false` when the
+    /// person backed out.
+    fn count_down(&self, attempt: u64) -> bool {
+        let seconds = self.settings().countdown;
+        for left in (1..=seconds).rev() {
+            on_stage(&self.handle, move |stage| stage.bead.count(Some(left)));
+            let _ = self.handle.emit("count", left);
+            self.sound_now("tik");
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(50));
+                if !self.is_starting(attempt) {
+                    break;
+                }
+            }
+            if !self.is_starting(attempt) {
+                break;
             }
         }
+        on_stage(&self.handle, |stage| stage.bead.count(None));
+        let _ = self.handle.emit("count", 0);
+        self.is_starting(attempt)
     }
 
     /// The panel shows the permissions until they are given or put off.
@@ -592,7 +632,7 @@ impl App {
 
     // Screen
 
-    fn start_screen(self: &Arc<Self>) -> Result<bool, String> {
+    fn start_screen(self: &Arc<Self>, attempt: u64) -> Result<bool, String> {
         let settings = self.settings();
         if !self.need(Permission::Screen, "needScreen") {
             return Ok(false);
@@ -605,14 +645,31 @@ impl App {
             return Ok(false);
         }
         let area = self.area();
-        let target = if area == Area::Display {
-            ask_stage(&self.handle, |stage| Target::Display(stage.desk().id))
-        } else {
-            self.pick(area == Area::Region)
+        let only = ask_stage(&self.handle, |stage| {
+            let all = Display::all(stage.main_thread());
+            (all.len() == 1).then(|| all[0].id)
+        });
+        let target = match only.flatten() {
+            Some(id) if area == Area::Display => Some(Target::Display(id)),
+            _ => self.pick(area),
         };
-        let Some(target) = target else { return Ok(false) };
+        let Some(mut target) = target else { return Ok(false) };
+        ask_stage(&self.handle, move |stage| {
+            stage.film(Some(target));
+        });
         self.show_overlays();
-        let desk = ask_stage(&self.handle, |stage| (stage.desk(), stage.overlays.windows()));
+        if !self.count_down(attempt) {
+            return Ok(false);
+        }
+        // The window may have moved while the bead was counting.
+        if let Target::Window { id, frame } = &mut target {
+            let Some(now) = window_frame(*id) else {
+                self.notice("windowGone", "");
+                return Ok(false);
+            };
+            *frame = now;
+        }
+        let desk = ask_stage(&self.handle, move |stage| (stage.film(Some(target)), stage.overlays.windows()));
         let (desk, windows) = desk.ok_or("no display")?;
 
         // The microphone opens only after the sound has ended.
@@ -648,7 +705,16 @@ impl App {
             inner.session = session;
             inner.disk_warned = false;
         }
-        self.step(Action::Started);
+        if !self.step(Action::Started) {
+            // Backed out in the last moment. Nothing worth keeping has been recorded.
+            let (recording, session) = {
+                let mut inner = self.lock();
+                (inner.recording.take(), inner.session.clone())
+            };
+            drop(recording.map(Recording::stop));
+            system::move_to_trash(&session)?;
+            return Ok(false);
+        }
         let app = self.clone();
         std::thread::spawn(move || app.watch());
         Ok(true)
@@ -658,12 +724,12 @@ impl App {
         self.lock().settings.area
     }
 
-    fn pick(self: &Arc<Self>, region: bool) -> Option<Target> {
+    fn pick(self: &Arc<Self>, area: Area) -> Option<Target> {
         let (tx, rx) = std::sync::mpsc::channel();
         let words = tongue(&self.settings());
         on_stage(&self.handle, move |stage| {
             stage.hide_panel(true);
-            let picker = Picker::open(stage.main_thread(), region, words, move |target| {
+            let picker = Picker::open(stage.main_thread(), area, words, move |target| {
                 let _ = tx.send(target);
             });
             *stage.picker.borrow_mut() = Some(picker);
@@ -746,6 +812,9 @@ impl App {
         }
         let made = self.finish_session(&session);
         self.step(Action::Finished);
+        on_stage(&self.handle, |stage| {
+            stage.film(None);
+        });
         self.show_overlays();
         match made {
             Ok(path) => self.finished(&path),
@@ -835,11 +904,14 @@ impl App {
         }
     }
 
-    fn start_voice(self: &Arc<Self>, head: u64, selection: Option<(u64, u64)>) -> Result<bool, String> {
+    fn start_voice(self: &Arc<Self>, attempt: u64, head: u64, selection: Option<(u64, u64)>) -> Result<bool, String> {
         if !self.need(Permission::Microphone, "needMicrophone") {
             return Ok(false);
         }
         self.set_meter(false);
+        if !self.count_down(attempt) {
+            return Ok(false);
+        }
         std::thread::sleep(self.sound_now("basla"));
         let mut inner = self.lock();
         let (file, path) = inner.voice.new_file()?;
@@ -874,7 +946,14 @@ impl App {
         };
         inner.speaking = Some(Speaking { voice, file, bars, range, over });
         drop(inner);
-        self.step(Action::Started);
+        if !self.step(Action::Started) {
+            let speaking = self.lock().speaking.take();
+            if let Some(speaking) = speaking {
+                let _ = speaking.voice.stop();
+                let _ = system::move_to_trash(&path);
+            }
+            return Ok(false);
+        }
         Ok(true)
     }
 

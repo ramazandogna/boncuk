@@ -379,24 +379,47 @@ pub struct Desk {
 impl Desk {
     /// The built-in display with a notch when there is one, else the main one.
     pub fn find(mtm: MainThreadMarker) -> Option<Self> {
-        let screens = NSScreen::screens(mtm);
-        let screen = screens.iter().find(|s| s.safeAreaInsets().top > 0.0).or_else(|| screens.firstObject())?;
-        let frame = screen.frame();
-        let visible = screen.visibleFrame();
-        let notch = screen.safeAreaInsets().top;
-        // Hidden menu bars leave no room, but the bead still hangs from the top.
-        let bar = (frame.origin.y + frame.size.height - visible.origin.y - visible.size.height).max(notch);
-        let id = screen.deviceDescription().objectForKey(ns_string!("NSScreenNumber"))?;
-        let id = id.downcast_ref::<NSNumber>()?.unsignedIntValue();
-        Some(Self {
-            id,
-            frame: flip(mtm, frame),
-            bar,
-            notch: notch > 0.0,
-            scale: screen.backingScaleFactor(),
-            refresh: screen.maximumFramesPerSecond(),
-        })
+        let all = Self::all(mtm);
+        all.iter().find(|d| d.notch).or(all.first()).copied()
     }
+
+    /// The display that a point is on.
+    pub fn at(mtm: MainThreadMarker, point: CGPoint) -> Option<Self> {
+        Self::all(mtm).into_iter().find(|d| holds(d.frame, point))
+    }
+
+    pub fn with_id(mtm: MainThreadMarker, id: u32) -> Option<Self> {
+        Self::all(mtm).into_iter().find(|d| d.id == id)
+    }
+
+    /// Every display, the main one first.
+    pub fn all(mtm: MainThreadMarker) -> Vec<Self> {
+        let describe = |screen: Retained<NSScreen>| {
+            let frame = screen.frame();
+            let visible = screen.visibleFrame();
+            let notch = screen.safeAreaInsets().top;
+            Self {
+                id: display_id(&screen),
+                frame: flip(mtm, frame),
+                // Hidden menu bars leave no room, but the bead still hangs from the top.
+                bar: (frame.origin.y + frame.size.height - visible.origin.y - visible.size.height).max(notch),
+                notch: notch > 0.0,
+                scale: screen.backingScaleFactor(),
+                refresh: screen.maximumFramesPerSecond(),
+            }
+        };
+        NSScreen::screens(mtm).iter().map(describe).collect()
+    }
+}
+
+/// The number that Core Graphics and ScreenCaptureKit know a display by.
+pub fn display_id(screen: &NSScreen) -> u32 {
+    let id = screen.deviceDescription().objectForKey(ns_string!("NSScreenNumber"));
+    id.and_then(|id| id.downcast_ref::<NSNumber>().map(|n| n.unsignedIntValue())).unwrap_or(0)
+}
+
+pub fn holds(r: CGRect, p: CGPoint) -> bool {
+    p.x >= r.origin.x && p.y >= r.origin.y && p.x <= r.origin.x + r.size.width && p.y <= r.origin.y + r.size.height
 }
 
 /// Runs on the main thread after a while.

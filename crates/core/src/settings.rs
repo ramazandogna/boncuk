@@ -88,6 +88,8 @@ pub struct Settings {
     pub frame_rate: u32,
     pub grid: bool,
     pub show_cursor: bool,
+    /// Seconds that the bead counts down before any recording.
+    pub countdown: u32,
 
     /// `None` follows the Mac's own choice of microphone.
     pub microphone: Option<String>,
@@ -137,6 +139,7 @@ impl Default for Settings {
             frame_rate: 60,
             grid: true,
             show_cursor: true,
+            countdown: 3,
             microphone: None,
             noise: Noise::default(),
             loudness: Loudness::default(),
@@ -189,7 +192,10 @@ impl Settings {
             None => return Err(format!("no setting called {key}")),
         }
         let next: Self = serde_json::from_value(all.into()).map_err(|e| e.to_string())?;
-        if ![30, 60, 120].contains(&next.frame_rate) || !(0.5..=2.0).contains(&next.start_speed) {
+        if ![30, 60, 120].contains(&next.frame_rate)
+            || ![0, 3, 5].contains(&next.countdown)
+            || !(0.5..=2.0).contains(&next.start_speed)
+        {
             return Err(format!("{key} is out of range"));
         }
         Ok(next)
@@ -238,6 +244,7 @@ mod tests {
         let s = Settings::default();
         assert!(s.with("keepHours", json!(3)).is_err());
         assert!(s.with("frameRate", json!(240)).is_err());
+        assert!(s.with("countdown", json!(9)).is_err());
         assert!(s.with("nothing", json!(1)).is_err());
         assert_eq!(KeepHours::ALWAYS.seconds(), None);
     }

@@ -8,9 +8,10 @@ export const bead = (live = false) => {
 const loop = `<path d="M50 1Q41 8 46.500 19M50 1Q58 8 52.500 19" fill="none" stroke="#8e1c13" stroke-width="7" stroke-linecap="round"/><path d="M50 1Q41 8 46.500 19M50 1Q58 8 52.500 19" fill="none" stroke="#d8432f" stroke-width="4" stroke-dasharray="3.500 2" stroke-linecap="butt"/><ellipse cx="50" cy="0" rx="7.500" ry="6" fill="#c8342a"/><path d="M45 2Q50-5 55-1M46 4Q52 1 56 2" fill="none" stroke="#8e1c13" stroke-width="1.500" stroke-linecap="round"/>`;
 export const logo = () => `<svg class="lo" viewBox="4 -7 92 105" aria-hidden="true">${bead()}${loop}</svg>`;
 
-export type Eye = 'calm' | 'ask' | 'live';
-export const eye = (state: Eye) => `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#1238b0"/><circle cx="50" cy="50" r="48.3" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.4"/><circle cx="50" cy="50" r="33" fill="#fff"/><circle cx="50" cy="50" r="23" fill="${state === 'calm' ? '#4aa9e4' : '#d1301f'}"/>${{
+export type Eye = 'calm' | 'ask' | 'live' | 'count';
+export const eye = (state: Eye, count = 0) => `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#1238b0"/><circle cx="50" cy="50" r="48.3" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.4"/><circle cx="50" cy="50" r="33" fill="#fff"/><circle cx="50" cy="50" r="23" fill="${state === 'calm' ? '#4aa9e4' : '#d1301f'}"/>${{
   live: '<rect x="41.5" y="41.5" width="17" height="17" rx="4" fill="#fff"/>',
+  count: count ? `<text x="50" y="62" text-anchor="middle" fill="#fff" font-size="33" font-weight="700" font-family="-apple-system,system-ui">${count}</text>` : '<circle cx="50" cy="50" r="5" fill="#fff"/>',
   ask: '<circle cx="50" cy="50" r="9.5" fill="#fff"/>',
   calm: '<circle cx="50" cy="50" r="11.5" fill="#070a14"/>',
 }[state]}<path d="M13 40C17 26 27 16 40 12.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" opacity=".8"/></svg>`;

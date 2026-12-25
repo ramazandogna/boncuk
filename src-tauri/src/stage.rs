@@ -8,6 +8,7 @@ use std::sync::mpsc;
 
 use boncuk_core::settings::{BeadSize, Place, Settings, Sounds};
 use boncuk_mac::bead::{Bead, Hang};
+use boncuk_mac::capture::Target;
 use boncuk_mac::host::Host;
 use boncuk_mac::menu::MenuIcon;
 use boncuk_mac::overlay::{Overlays, Which};
@@ -18,6 +19,7 @@ use boncuk_mac::{bead, overlay, system};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
+use objc2_foundation::NSPoint;
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
 
 use crate::app::App;
@@ -46,6 +48,8 @@ pub struct Stage {
     icon: RefCell<Option<MenuIcon>>,
     breeze: Cell<bool>,
     _watch: Watch,
+    /// The display being recorded, where camera and picture belong.
+    filmed: Cell<Option<u32>>,
     story: Cell<bool>,
     width: Cell<f64>,
 }
@@ -136,6 +140,7 @@ impl Stage {
             icon: RefCell::default(),
             breeze: Cell::default(),
             _watch: watch,
+            filmed: Cell::default(),
             story: Cell::new(story),
             width: Cell::new(PANEL),
         });
@@ -192,7 +197,8 @@ impl Stage {
         self.desk.set(desk);
         let story = Hang { x: desk.frame.size.width / 2.0, ..STORY };
         self.bead.hang(desk, if self.story.get() { story } else { self.hang(desk) });
-        self.overlays.set_desk(desk);
+        let filmed = self.filmed.get().and_then(|id| Desk::with_id(self.mtm, id));
+        self.overlays.set_desk(filmed.unwrap_or(desk));
         self.place_panel();
     }
 
@@ -211,6 +217,20 @@ impl Stage {
         }
         self.story.set(on);
         self.settle();
+    }
+
+    /// Takes camera and picture to the display that is recorded, or back. Returns it.
+    pub fn film(&self, target: Option<Target>) -> Desk {
+        let desk = target.and_then(|target| match target {
+            Target::Display(id) => Desk::with_id(self.mtm, id),
+            Target::Region(r) | Target::Window { frame: r, .. } => {
+                Desk::at(self.mtm, NSPoint::new(r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0))
+            }
+        });
+        self.filmed.set(desk.map(|d| d.id));
+        let desk = desk.unwrap_or(self.desk.get());
+        self.overlays.set_desk(desk);
+        desk
     }
 
     fn place_panel(&self) {

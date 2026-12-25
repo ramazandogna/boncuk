@@ -22,6 +22,7 @@ export interface Settings {
   frameRate: number;
   grid: boolean;
   showCursor: boolean;
+  countdown: number;
   microphone: string | null;
   noise: 'off' | 'light' | 'medium' | 'strong' | 'veryStrong';
   loudness: 'youtube' | 'narration' | 'untouched';
@@ -86,6 +87,7 @@ interface Events {
   finished: null;
   story: null;
   bar: number;
+  count: number;
   level: number;
   progress: number;
   key: string;

@@ -1,6 +1,6 @@
 import { call, on, thumbnail, type Area, type Entry, type Kind, type Pane, type Place, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
-import { coffee, eye, icon, type Icon } from './icons';
+import { coffee, eye, icon, type Eye, type Icon } from './icons';
 import { complete, permits } from './permits';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
@@ -21,6 +21,8 @@ let story: number | null = null;
 /** The person was asked for the screen in this run. It works only after a restart. */
 let askedScreen = false;
 let note = '';
+/** What the bead counts now. */
+let count = 0;
 let noteTimer = 0;
 
 /** The voice take as it is drawn. The real one is in the app. */
@@ -49,8 +51,8 @@ const asking = (kind: Kind) => app.phase.kind === kind && phase() === 'confirmin
 
 // Pages
 
-const eyeButton = (action: string, label: string, state: 'calm' | 'ask' | 'live') =>
-  `<button class="eye" data-a="${action}" ${keyed('⌘+r')} aria-label="${label}">${eye(state)}</button>`;
+const eyeButton = (action: string, label: string, state: Eye) =>
+  `<button class="eye" data-a="${action}" ${keyed('⌘+r')} aria-label="${label}">${eye(state, count)}</button>`;
 const cancelButton = () => `<button class="pl" data-a="cancel" ${keyed('Escape')}>${w('cancel')} ${hint('Escape')}</button>`;
 const startButton = () => `<button class="pl d" data-a="confirm" ${keyed('Enter')}>${w('start')} ${hint('Enter')}</button>`;
 
@@ -71,6 +73,7 @@ function summary() {
 }
 
 function screenPage() {
+  if (busy('screen') && phase() === 'starting') return startingPage();
   if (busy('screen')) return phase() === 'recording' || phase() === 'paused' ? recordingBar() : waiting(phase() === 'finishing');
   const ask = asking('screen');
   const areas: [Area, Word][] = [['display', 'display'], ['window', 'window'], ['region', 'region']];
@@ -83,6 +86,10 @@ function screenPage() {
         `<button class="tb" data-a="switch" data-v="${name}" ${keyed(key)} aria-pressed="${app.settings[name]}"><span>${icon(sign)}</span>${w(word)}${hint(key)}</button>`).join('')
       }</div>`}`);
 }
+
+/** Counting down, or choosing on the screen. The eye and Esc go back. */
+const startingPage = () => card(`${eyeButton('cancel', w('cancel'), 'count')}<div class="cp" role="status">${count || app.settings.countdown === 0 ? w('starting') : w('choosing')}</div>
+  <div class="iki" style="grid-template-columns:1fr">${cancelButton()}</div>`);
 
 const waiting = (finishing: boolean) =>
   card(finishing ? `<div class="busy" role="status"><i class="spin"></i>${w('finishing')}</div>` : `<div class="busy"><i class="spin"></i></div>`);
@@ -102,24 +109,25 @@ const microphoneName = () => escape(app.microphone?.name ?? w('noMicrophone'));
 function voicePage() {
   const ask = asking('voice'), speaking = live('voice'), working = busy('voice') && !speaking;
   if (!app.voice) {
-    if (working) return waiting(false);
+    if (working) return startingPage();
     return card(`${eyeButton(ask ? 'confirm' : 'ask', ask ? w('start') : w('recordVoice'), ask ? 'ask' : 'calm')}
       <div class="cp">${ask ? w('startVoice') : `${w('recordVoice')} ${hint('⌘+r')}`}</div>${ask
         ? `<div class="sb">${microphoneName()}</div><div class="iki">${cancelButton()}${startButton()}</div>`
         : `<div class="lv" aria-hidden="true" style="margin:auto auto 6px">${'<i style="height:3px"></i>'.repeat(14)}</div><div class="sb">${microphoneName()}</div>`}`);
   }
+  const counting = phase() === 'starting';
   const { bars, head, selection } = take, n = bars.length, atEnd = head >= n;
   const place = 100 / Math.max(n, LEAST);
-  const title = speaking ? w(take.mode === 'end' ? 'recording' : take.mode === 'again' ? 'sayingAgain' : 'recordingOver')
+  const title = counting ? w('starting') : speaking ? w(take.mode === 'end' ? 'recording' : take.mode === 'again' ? 'sayingAgain' : 'recordingOver')
     : ask ? w(selection ? 'askAgain' : atEnd ? 'askContinue' : 'askOver')
       : selection ? w('selected', decimal((selection[1] - selection[0]) / RATE))
         : w(!n ? 'recordVoice' : atEnd ? 'goOn' : 'recordOver');
   const below = speaking ? w('touchToStop') : ask ? (selection || !atEnd ? w('willReplace') : microphoneName())
     : w(!n ? 'nothingLeft' : atEnd ? 'dragToSelect' : 'replacesAsYouSpeak');
   const off = speaking || working || !n ? 'disabled' : '';
-  return `${nav(speaking || working)}<div class="p gl" data-glass><div class="uc">${ask ? cancelButton()
+  return `${nav(speaking || working)}<div class="p gl" data-glass><div class="uc">${ask || counting ? cancelButton()
     : `<button class="pl sd" data-a="listen" ${keyed(' ')} ${off}>${take.playing ? w('quiet') : w('listen')} ${hint(' ')}</button>`}
-    ${eyeButton(speaking ? 'stop' : ask ? 'confirm' : 'ask', speaking ? w('stop') : title, speaking ? 'live' : ask ? 'ask' : 'calm')}
+    ${eyeButton(counting ? 'cancel' : speaking ? 'stop' : ask ? 'confirm' : 'ask', speaking ? w('stop') : title, counting ? 'count' : speaking ? 'live' : ask ? 'ask' : 'calm')}
     ${ask ? startButton() : `<button class="pl d sd" data-a="done" ${keyed('Enter')} ${off}>${w('done')} ${hint('Enter')}</button>`}</div>
     <div class="cp">${title}${ask || selection || speaking ? '' : ` ${hint('⌘+r')}`}</div>
     <div class="ara">${selection && phase() === 'idle'
@@ -479,6 +487,7 @@ export async function start() {
   on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
   on('story', () => { story = 0; render(); });
   on('level', level);
+  on('count', left => { count = left; if (phase() === 'starting') render(); });
   on('key', key => press(page, key, true));
   on('notice', ({ name, detail }) => {
     if (name === 'news') say(escape(detail));

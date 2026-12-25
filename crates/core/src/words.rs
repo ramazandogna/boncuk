@@ -29,7 +29,10 @@ words! {
     put: "Yerleştir", "Place";
     grid: "Izgara ve mıknatıs", "Grid and magnet";
     pick_window: "Kaydedilecek pencereye dokunun", "Click the window to record";
+    pick_display: "Kaydedilecek ekrana dokunun", "Click the display to record";
+    pick_desktop: "Masaüstüne dokunursanız bütün ekran, vazgeçmek için esc", "The desktop records the whole display, Esc to go back";
     pick_region: "Kaydedilecek alanı sürükleyerek seçin", "Drag over the area to record";
+    pick_click: "Bir pencereye ya da ekrana dokunabilirsiniz de, vazgeçmek için esc", "Or click a window or a display, Esc to go back";
     pick_cancel: "Vazgeçmek için esc", "Esc to go back";
     screen_recording: "Ekran kaydı", "Screen recording";
     voice_recording: "Ses kaydı", "Voice recording";

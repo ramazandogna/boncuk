@@ -3,7 +3,7 @@ const tr = {
   microphone: 'Mikrofon', macSound: 'Mac sesi', camera: 'Kamera', picture: 'Görsel',
   startScreen: 'Ekran kaydı başlasın mı?', startVoice: 'Ses kaydı başlasın mı?', cancel: 'Vazgeç', start: 'Başlat', stop: 'Durdur',
   area: 'Kaydedilecek yer', display: 'Bütün ekran', window: 'Pencere', region: 'Alan',
-  windowHint: 'Başlatınca kaydedilecek pencereye dokunun', regionHint: 'Başlatınca alanı sürükleyerek seçin',
+  windowHint: 'Başlatınca pencereye dokunun. Masaüstüne dokunursanız o ekranın tamamı kaydedilir', regionHint: 'Başlatınca alanı sürükleyin ya da bir pencereye dokunun',
   on: 'açık', allOff: 'Ses ve kamera kapalı', coffee: 'Kahve ısmarla', endScreen: 'Ekran kaydını bitir', pause: 'Duraklat', resume: 'Sürdür',
   finishing: 'Kayıt hazırlanıyor', recording: 'Kaydediliyor', sayingAgain: 'Yeniden söyleniyor', recordingOver: 'Üstüne yazılıyor',
   askAgain: 'Seçili kısım yeniden söylensin mi?', askContinue: 'Kayda devam edilsin mi?', askOver: 'Buradan üstüne yazılsın mı?',
@@ -76,6 +76,12 @@ const tr = {
   later: "Sonra",
   permissions: "İzinler",
   permitManage: "Boncuk yalnız siz başlatınca kaydeder",
+  countdown: "Geri sayım",
+  countdownNote: "Boncuk kayıttan önce sayar",
+  countdownOff: "Yok",
+  windowGone: "Pencere kapanmış, kayıt başlamadı",
+  starting: "Başlıyor",
+  choosing: "Ekrandan seçin",
 };
 
 const en: typeof tr = {
@@ -83,7 +89,7 @@ const en: typeof tr = {
   microphone: 'Microphone', macSound: 'Mac sound', camera: 'Camera', picture: 'Picture',
   startScreen: 'Start recording the screen?', startVoice: 'Start recording your voice?', cancel: 'Cancel', start: 'Start', stop: 'Stop',
   area: 'What to record', display: 'Whole screen', window: 'Window', region: 'Area',
-  windowHint: 'After Start, click the window to record', regionHint: 'After Start, drag over the area',
+  windowHint: 'After Start, click the window. The desktop records that whole display', regionHint: 'After Start, drag over the area, or click a window',
   on: 'on', allOff: 'Sound and camera are off', coffee: 'Buy a coffee', endScreen: 'Finish the screen recording', pause: 'Pause', resume: 'Resume',
   finishing: 'Preparing the recording', recording: 'Recording', sayingAgain: 'Saying it again', recordingOver: 'Recording over',
   askAgain: 'Say the selected part again?', askContinue: 'Continue the recording?', askOver: 'Record over from here?',
@@ -156,6 +162,12 @@ const en: typeof tr = {
   later: "Later",
   permissions: "Permissions",
   permitManage: "Boncuk records only when you start it",
+  countdown: "Countdown",
+  countdownNote: "The bead counts before a recording",
+  countdownOff: "None",
+  windowGone: "The window is gone, nothing was started",
+  starting: "Starting",
+  choosing: "Choose on the screen",
 };
 
 export type Word = keyof typeof tr;
