@@ -58,6 +58,7 @@ scripts/           trying the real app without a person at the mouse
    - The gaze is not a timer. It reacts to pointer events, and costs nothing while the pointer rests.
 7. **The network is used for two things:** the daily update check and the announcements file.
 8. **Deleting means the Trash.** Clips of the clipboard history are the exception: they are deleted.
+9. **A drag starts in the page and belongs to macOS.** WebKit cannot drag files out, so the page asks and `crates/mac/src/drag.rs` starts the session. When the button was let go in between, macOS gives no session although its header promises one; that case is allowed for.
 9. **A start can be taken back.** Choosing on the screen and the countdown happen in `starting`. Each start has a number, so a countdown that was cancelled cannot start a newer recording.
 
 One private call is used: `CGSSetConnectionProperty`, so that the cursor can change over the bead while another app is in front. It is looked up when it runs. If macOS drops it, only the cursor stays as it was.

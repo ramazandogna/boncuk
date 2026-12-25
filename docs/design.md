@@ -33,7 +33,7 @@ Red means recording or removing. It is never decoration.
 
 ## Measures
 
-- Panel: 344 wide, 330 high, 18 padding, 28 corner radius. The tab strip and the settings button together are exactly as wide as the panel.
+- Panel: 380 wide, 348 high on every tab, 18 padding, 28 corner radius. The tab strip and the settings button together are exactly as wide as the panel.
 - Record eye: 104. Toggles: 46 in four equal columns. Smallest target: 32.
 - Text: the system font at 15 for controls, 14 for notes, 10 for shortcuts.
 
@@ -41,7 +41,7 @@ Red means recording or removing. It is never decoration.
 
 - With the panel open, shortcuts use ⌘. A single letter never does anything.
 - Three work from every app: ⌃⌥B, ⌃⌥R and ⌃⌥V. They can be changed, and so can the keys of the panel.
-- The clipboard tab is the one place for typing. There every letter goes to the search.
+- The clipboard is a window of its own, 760 by 480, and the one place for typing. There every letter goes to the search. It hides while something is dragged out of it, so that what is under it can take it.
 - Return presses the main button, Esc backs out, Space plays.
 - The label on a button and the key that works come from the same value, so they cannot disagree.
 

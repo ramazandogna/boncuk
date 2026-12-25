@@ -1,7 +1,6 @@
 import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Section, type Snapshot } from './api';
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, type Eye, type Icon } from './icons';
-import { clipKey, clipsPage, focusSearch, loadClips, removeClip, resetClips, startClips, useClip } from './clips';
 import { complete, permit, permits } from './permits';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
@@ -59,7 +58,7 @@ const eyeButton = (action: string, label: string, state: Eye) =>
 const cancelButton = () => `<button class="pl" data-a="cancel" ${keyed('Escape')}>${w('cancel')} ${hint('Escape')}</button>`;
 const startButton = () => `<button class="pl d" data-a="confirm" ${keyed('Enter')}>${w('start')} ${hint('Enter')}</button>`;
 
-const nav = (off = false) => `<div class="nv"${off ? ' inert style="opacity:.4"' : ''}><div class="sr gl" data-glass role="group">${
+const nav = (off = false) => `<div class="nv"${off ? ' inert style="opacity:.4"' : ''}><div class="sr gl" data-glass role="group"><i class="on"></i>${
   (['screen', 'voice', 'library', 'clipboard'] as const).map((t, i) =>
     `<button data-a="tab" data-v="${t}" ${keyed(`⌘+${i + 1}`)} aria-pressed="${tab === t}">${w(t)}</button>`).join('')
 }</div><div class="sr one gl" data-glass><button data-a="settings" ${keyed('⌘+,')} aria-label="${w('settings')}">${icon('settings')}</button></div></div>`;
@@ -73,6 +72,17 @@ const footer = () => phase() === 'confirming' ? '' :
   `<div class="fo"><button data-a="settings" data-v="${SETTINGS[tab][0]}">${icon('settings')}${w(SETTINGS[tab][1])}</button><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>`;
 
 const card = (content: string) => `${nav()}<div class="p gl sb2" data-glass>${content}${footer()}</div>`;
+
+/** `ctrl+alt+KeyV`, one cap for each key. */
+const caps = (keys: string) => keys.split('+').map(k => `<kbd>${({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')}</kbd>`).join('');
+
+/** What the clipboard is and how it opens. It has a window of its own. */
+function clipboardPage() {
+  const on = app.settings.clipboard;
+  return card(`<button class="eye orb" data-a="${on ? 'clips' : 'clipsOn'}" ${keyed('Enter')} aria-label="${w(on ? 'clipsOpen' : 'turnOn')}">${icon('clipboard')}</button>
+    <div class="cp">${w('clipsTitle')}</div><div class="sb">${w(on ? 'clipsHow' : 'clipsOffText')}</div>
+    <div class="iki" style="grid-template-columns:${on ? 'auto ' : ''}1fr">${on ? `<div class="caps" aria-label="${w('keysClipboard')}">${caps(app.settings.clipboardShortcut)}</div>` : ''}<button class="pl d" data-a="${on ? 'clips' : 'clipsOn'}">${w(on ? 'clipsOpen' : 'turnOn')} ${hint('Enter')}</button></div>`);
+}
 
 function summary() {
   const used = TOGGLES.filter(t => app.settings[t[0]]).map(t => w(t[2]));
@@ -245,11 +255,28 @@ function render() {
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
-  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, clipboard: () => card(clipsPage(app.settings)) }[tab]()}</div>`;
+  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, clipboard: clipboardPage }[tab]()}</div>`;
   draw(page, content + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
-  if (tab === 'clipboard' && story === null) focusSearch();
+  glide();
   measure();
+}
+
+/** The mark under the tabs slides to its new place, and the page comes in from that side. */
+let shown: { tab: Tab; left: number; width: number } | null = null;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+function glide() {
+  const mark = page.querySelector<HTMLElement>('.nv .on'), chosen = page.querySelector<HTMLElement>('.nv [aria-pressed=true]');
+  if (!mark || !chosen) { shown = null; return; }
+  const next = { tab, left: chosen.offsetLeft, width: chosen.offsetWidth }, was = shown;
+  shown = next;
+  mark.style.cssText = `left:${next.left}px;width:${next.width}px`;
+  if (!was || was.tab === tab || still.matches) return;
+  const easing = 'cubic-bezier(.3,1.25,.4,1)', side = Math.sign(next.left - was.left);
+  mark.animate([{ left: `${was.left}px`, width: `${was.width}px` }, { left: `${next.left}px`, width: `${next.width}px` }], { duration: 300, easing });
+  page.querySelectorAll('.p > :not(.fo)').forEach((part, i) => part.animate(
+    [{ opacity: 0, transform: `translateX(${side * 18}px)` }, { opacity: 1, transform: 'none' }],
+    { duration: 260, delay: Math.min(i, 4) * 22, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
 }
 
 let told = '';
@@ -291,7 +318,6 @@ async function refresh() {
     localStorage.removeItem('step');
   }
   if (app.waiting === 'record') setTimeout(record);
-  if (app.waiting === 'clipboard') setTimeout(showClips);
   syncTake(was);
   tick();
   meter();
@@ -418,12 +444,6 @@ function record() {
   page.querySelector<HTMLElement>('.eye')?.click();
 }
 
-/** From the shortcut that works in every app. */
-function showClips() {
-  if (story !== null || phase() !== 'idle') return;
-  if (tab !== 'clipboard') actions.tab('clipboard');
-}
-
 const actions: Record<string, (value: string) => unknown> = {
   tab(value) {
     if (value === tab) return;
@@ -432,7 +452,6 @@ const actions: Record<string, (value: string) => unknown> = {
     tab = value as Tab;
     sound('sec');
     if (tab === 'library') void loadLibrary();
-    if (tab === 'clipboard') { resetClips(); void loadClips(); }
     meter();
     render();
   },
@@ -485,10 +504,8 @@ const actions: Record<string, (value: string) => unknown> = {
   open: path => call('open', { path }),
   copy: path => call('copy', { path }),
   remove: path => call('remove', { path }),
-  query: () => {},
-  useClip: id => useClip(+id),
-  removeClip: id => removeClip(+id),
-  async clipsOn() { await call('set', { key: 'clipboard', value: true }); await loadClips(); },
+  clips: () => call('open_clipboard'),
+  clipsOn: () => call('set', { key: 'clipboard', value: true }),
   choose: () => call('choose'),
   settings: section => call('settings', { section: section || null }),
   coffee() { sound('sec'); say(w('coffeeSoon')); },
@@ -518,7 +535,6 @@ page.addEventListener('click', event => {
 });
 
 addEventListener('keydown', event => {
-  if (tab === 'clipboard' && story === null && app.settings.clipboard && clipKey(event)) return;
   if (event.altKey || event.ctrlKey || (event.repeat && event.key.length > 1) || ownsKey(event)) return;
   if (event.metaKey && event.key.toLowerCase() === 'q') return void call('quit');
   if (press(page, event.key, event.metaKey)) return event.preventDefault();
@@ -546,10 +562,7 @@ async function loadLibrary() {
 
 export async function start() {
   on('changed', () => void refresh());
-  on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); if (tab === 'clipboard') { resetClips(); void loadClips(); } });
-  startClips(render, measure);
-  on('clips', () => { if (tab === 'clipboard') void loadClips(); });
-  on('clipboard', showClips);
+  on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); });
   on('library', () => { if (tab === 'library') void loadLibrary(); });
   on('record', record);
   on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });

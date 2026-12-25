@@ -68,7 +68,8 @@ const pages: Record<Section, () => string> = {
   beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
     + pick('place', w('place'), [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]], app.notch ? '' : w('noNotch'))
     + pick('beadSize', w('size'), [['small', w('sizeSmall')], ['normal', w('sizeNormal')], ['large', w('sizeLarge')]])
-    + toggle('followPointer', w('followPointer'), w('followNote')) + toggle('breeze', w('breeze'), w('breezeNote')),
+    + toggle('followPointer', w('followPointer'), w('followNote')) + toggle('breeze', w('breeze'), w('breezeNote'))
+    + `<div class="st"><span>${w('quit')}</span><button class="pl" data-a="quit">${w('quitShort')}</button></div>`,
   screenSettings: () => choose('quality', w('quality'), named([['best', 'best'], ['high', 'high'], ['balanced', 'balanced']]))
     + choose('frameRate', w('smoothness'), [30, 60, 120].map((f): Choice => [f, w('frames', `${f}`), f === 120 && !app.fastDisplay]), w('fastNote'))
     + countdown() + toggle('grid', w('grid'), w('gridNote')) + toggle('showCursor', w('cursor')),

@@ -18,7 +18,6 @@ macro_rules! words {
 
 words! {
     bead: "Boncuk: paneli aç veya kapat", "Boncuk: open or close the panel";
-    tucked: "Boncuk: yerine as", "Boncuk: hang the bead";
     camera: "Kamera, ok tuşlarıyla taşınır", "Camera, moves with the arrow keys";
     picture: "Görsel, ok tuşlarıyla taşınır", "Picture, moves with the arrow keys";
     circle: "Daire", "Circle";
@@ -37,14 +36,15 @@ words! {
     screen_recording: "Ekran kaydı", "Screen recording";
     voice_recording: "Ses kaydı", "Voice recording";
     open_panel: "Boncuk'u aç", "Open Boncuk";
-    clipboard: "Pano", "Clipboard";
+    clipboard: "Panoyu aç", "Open the clipboard";
     settings: "Ayarlar…", "Settings…";
     hang: "Boncuğu yerine as", "Hang the bead";
-    tuck: "Menü çubuğuna al", "Move to the menu bar";
+    tuck: "Boncuğu gizle", "Hide the bead";
     quit: "Boncuk'tan çık", "Quit Boncuk";
     save_where: "Kaydınız hazır. Vazgeçerseniz Boncuk klasöründe kalır.", "Your recording is ready. If you cancel, it stays in the Boncuk folder.";
     save: "Kaydet", "Save";
     choose: "Seç", "Choose";
+    dragged: "Görsel", "Picture";
     small: "küçük", "small";
 }
 

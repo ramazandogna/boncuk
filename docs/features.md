@@ -11,7 +11,10 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - It answers the hand. The eye follows a pointer that comes near; under the pointer the glass lifts, the cursor becomes a hand and the trackpad taps once. **1.0**
 - It moves when you pull it, and once in a long while a light breeze passes. The gaze and the breeze can be turned off. Otherwise nothing is drawn. **1.0**
 - Three sizes. The place and the size are always in sight on their own page in the settings. **1.0**
-- A small button puts it into the menu bar, as a white or black icon like the others there. A click on the icon hangs it again in its place. **1.0**
+- On the notch the cord is tied to a small lip, as if the notch held it. **1.0**
+- Stroke it quickly, to and fro, and it is happy: the eye grows wide and bright and the bead hops. Never while recording. **1.0**
+- Its icon is always in the menu bar, white or black like the others there. A click opens the panel. **1.0**
+- A small button hides the bead. It shows as soon as the eye notices the pointer, and is easy to hit. The menu of the icon hangs the bead again. **1.0**
 - The right button opens a menu on the bead and on the icon: open, clipboard, settings, move, quit. Quitting finishes a recording first. **1.0**
 - Before any recording it counts 3, 2, 1. The countdown can be 5 seconds or none, and Esc backs out. **1.0**
 - While recording, the pupil turns red. Nothing else moves. **1.0**
@@ -75,7 +78,9 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - What a password manager marks as secret is not kept. Everything stays on this Mac, as plain files in the app's folder. **1.0**
 - Search by typing. Arrows choose, Return copies and closes, ⌥1 to ⌥9 copy directly, Space opens a picture, Delete removes. **1.0**
 - Keeps 25, 50, 100 or 200. Older ones are deleted, not moved to the Trash. **1.0**
-- ⌃⌥V, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. **1.0**
+- It has a window of its own. ⌃⌥V, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. The tab in the panel only explains it. **1.0**
+- The list is on the left and the chosen clip in full on the right. Left and right switch between all, text, pictures and files. **1.0**
+- Everything can be dragged out: text into a text field, pictures and files into a folder or an editor. The window makes way while something is dragged. **1.0**
 
 ## Player and picture viewer
 
@@ -98,6 +103,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 ## Everywhere
 
+- Every tab has the same size. The mark slides to the new tab, and only the page moves. **1.0**
 - Every tab leads to its own page in the settings. **1.0**
 - The keys of the panel can be changed. One key never does two things. **1.0**
 - Interface in Turkish and English, light and dark, usable with the keyboard and VoiceOver. **1.0**

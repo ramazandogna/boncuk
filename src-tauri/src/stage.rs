@@ -10,11 +10,12 @@ use boncuk_core::settings::{BeadSize, Place, Settings, Sounds};
 use boncuk_core::words::Tongue;
 use boncuk_mac::bead::{Bead, Hang};
 use boncuk_mac::capture::Target;
+use boncuk_mac::drag::{self, Load};
 use boncuk_mac::host::Host;
 use boncuk_mac::menu::MenuIcon;
 use boncuk_mac::overlay::{Overlays, Which};
 use boncuk_mac::picker::Picker;
-use boncuk_mac::view::{Desk, pointer, rect};
+use boncuk_mac::view::{Desk, holds, pointer, rect};
 use boncuk_mac::watch::{Seen, Watch};
 use boncuk_mac::{bead, overlay, system};
 use objc2::MainThreadMarker;
@@ -27,7 +28,9 @@ use crate::app::App;
 
 /// Clear room around the page, for shadows. Also in `ui/src/panel.css`.
 const AROUND: f64 = 24.0;
-const PANEL: f64 = 344.0;
+const PANEL: f64 = 380.0;
+/// The window of the clipboard. Also in `ui/src/style.css`.
+const CLIPS: (f64, f64) = (760.0, 480.0);
 /// Between the bead and the panel.
 const GAP: f64 = 13.0;
 const STORY: Hang = Hang { x: 0.0, cord: 70.0, size: 1.5 };
@@ -43,16 +46,18 @@ pub struct Stage {
     pub overlays: Rc<Overlays>,
     host: RefCell<Option<Host>>,
     pub picker: RefCell<Option<Rc<Picker>>>,
+    /// The clipboard, a window of its own.
+    clips: RefCell<Option<Host>>,
     desk: Cell<Desk>,
     place: Cell<(Place, BeadSize)>,
-    /// The bead as an icon in the menu bar, while it is put away.
-    icon: RefCell<Option<MenuIcon>>,
+    /// The bead as an icon in the menu bar. It is always there.
+    icon: MenuIcon,
+    /// The bead is put away, and only its icon is there.
+    tucked: Cell<bool>,
     breeze: Cell<bool>,
     _watch: Watch,
     /// The display being recorded, where camera and picture belong.
     filmed: Cell<Option<u32>>,
-    /// The panel was called to the pointer, away from the bead.
-    called: Cell<bool>,
     story: Cell<bool>,
     width: Cell<f64>,
 }
@@ -132,6 +137,13 @@ impl Stage {
             Seen::Pointer(at) => eye.look(at),
             Seen::Outside => outside.clicked_outside(),
         });
+        let press = app.clone();
+        let icon = MenuIcon::new(
+            mtm,
+            crate::app::tongue(settings).bead(),
+            move || press.toggle_panel(),
+            || STAGE.with_borrow(|s| s.clone()).iter().for_each(|s| s.show_menu()),
+        );
         let stage = Rc::new(Self {
             mtm,
             handle: handle.clone(),
@@ -139,13 +151,14 @@ impl Stage {
             overlays,
             host: RefCell::default(),
             picker: RefCell::default(),
+            clips: RefCell::default(),
             desk: Cell::new(desk),
             place: Cell::new((settings.place, settings.bead_size)),
-            icon: RefCell::default(),
+            icon,
+            tucked: Cell::default(),
             breeze: Cell::default(),
             _watch: watch,
             filmed: Cell::default(),
-            called: Cell::default(),
             story: Cell::new(story),
             width: Cell::new(PANEL),
         });
@@ -169,23 +182,11 @@ impl Stage {
         if self.place.replace(place) != place && !self.story.get() {
             self.settle();
         }
-        self.show_icon(settings.tucked && !self.story.get(), tongue.tucked());
+        self.put_away(settings.tucked && !self.story.get());
     }
 
-    /// Either the bead hangs on the screen, or its icon is in the menu bar.
-    fn show_icon(&self, tucked: bool, label: &str) {
-        let mut icon = self.icon.borrow_mut();
-        if tucked && icon.is_none() {
-            let app = App::of(&self.handle);
-            *icon = Some(MenuIcon::new(
-                self.mtm,
-                label,
-                move || app.tuck(false),
-                || STAGE.with_borrow(|s| s.clone()).iter().for_each(|s| s.show_menu()),
-            ));
-        } else if !tucked {
-            icon.take();
-        }
+    fn put_away(&self, tucked: bool) {
+        self.tucked.set(tucked);
         self.bead.set_shown(!tucked);
     }
 
@@ -214,12 +215,10 @@ impl Stage {
         });
     }
 
-    /// The red pupil, on the glass or on the icon.
+    /// The red pupil, on the glass and on the icon.
     pub fn set_live(&self, live: bool) {
         self.bead.set_live(live);
-        if let Some(icon) = &*self.icon.borrow() {
-            icon.set_live(live);
-        }
+        self.icon.set_live(live);
     }
 
     pub fn desk(&self) -> Desk {
@@ -248,7 +247,7 @@ impl Stage {
 
     pub fn set_story(&self, on: bool) {
         if on {
-            self.show_icon(false, "");
+            self.put_away(false);
         }
         self.story.set(on);
         self.settle();
@@ -273,12 +272,9 @@ impl Stage {
         let Some(host) = &*host else { return };
         let mut desk = self.desk.get();
         let width = self.width.get();
-        let icon = self.icon.borrow().as_ref().and_then(MenuIcon::place);
+        let icon = if self.tucked.get() { self.icon.place() } else { None };
         let (x, top) = if self.story.get() {
             (desk.frame.size.width / 2.0, 250.0)
-        } else if self.called.get() {
-            desk = Desk::at(self.mtm, pointer(self.mtm)).unwrap_or(desk);
-            (desk.frame.size.width / 2.0, desk.frame.size.height * 0.2)
         } else if let Some(at) = icon {
             desk = Desk::at(self.mtm, at).unwrap_or(desk);
             (at.x - desk.frame.origin.x, 8.0)
@@ -307,18 +303,72 @@ impl Stage {
         self.host.borrow().as_ref().is_some_and(Host::is_open)
     }
 
-    /// Opens the panel in the middle of the display with the pointer, or closes it when
-    /// it is already there. `None` when it was open at its usual place.
-    pub fn call_panel(&self) -> Option<bool> {
-        if !self.is_open() {
-            self.called.set(true);
-            self.open_panel();
-            return Some(true);
+    pub fn has_clips(&self) -> bool {
+        self.clips.borrow().as_ref().is_some_and(Host::is_open)
+    }
+
+    /// Opens the clipboard in the middle of the display with the pointer.
+    pub fn open_clips(&self) {
+        let (width, height) = (CLIPS.0 + AROUND * 2.0, CLIPS.1 + AROUND * 2.0);
+        if self.clips.borrow().is_none() {
+            match self.make_host("clips", width, height) {
+                Ok(host) => *self.clips.borrow_mut() = Some(host),
+                Err(e) => return eprintln!("the clipboard could not be opened: {e}"),
+            }
         }
-        self.called.get().then(|| {
-            self.close_panel();
-            false
-        })
+        if let Some(host) = &*self.clips.borrow() {
+            let desk = Desk::at(self.mtm, pointer(self.mtm)).unwrap_or(self.desk.get());
+            let (x, y) = (desk.frame.size.width - width, desk.frame.size.height - height);
+            // A little above the middle, where the eyes are.
+            host.move_to((desk.frame.origin.x + x / 2.0).round(), (desk.frame.origin.y + y * 0.4).round());
+            host.open();
+        }
+        let _ = self.handle.emit("clipboard", ());
+    }
+
+    pub fn close_clips(&self) {
+        if let Some(host) = &*self.clips.borrow() {
+            host.close();
+        }
+    }
+
+    pub fn layout_clips(&self, width: f64, height: f64, panes: Vec<boncuk_mac::host::Pane>) {
+        if let Some(host) = &*self.clips.borrow() {
+            host.layout(width, height, panes);
+        }
+    }
+
+    /// Something from the clipboard goes to another app by hand. The window makes way as
+    /// soon as the pointer leaves it, and comes back when nobody took it.
+    pub fn drag_clip(self: &Rc<Self>, load: Load) {
+        let clips = self.clips.borrow();
+        let Some(host) = clips.as_ref().filter(|h| h.is_open()) else { return };
+        let (moving, ending) = (Rc::downgrade(self), Rc::downgrade(self));
+        let away = Cell::new(false);
+        let moved = move |at| {
+            let Some(stage) = moving.upgrade() else { return };
+            let clips = stage.clips.borrow();
+            let Some(host) = &*clips else { return };
+            let page = host.frame();
+            let inner = page.size.width - AROUND * 2.0;
+            let window = rect(page.origin.x + AROUND, page.origin.y + AROUND, inner, page.size.height - AROUND * 2.0);
+            if !away.get() && !holds(window, at) {
+                away.set(true);
+                host.step_back(true);
+            }
+        };
+        let ended = move |taken: bool| {
+            let Some(stage) = ending.upgrade() else { return };
+            if taken {
+                return stage.close_clips();
+            }
+            if let Some(host) = &*stage.clips.borrow() {
+                host.step_back(false);
+            }
+        };
+        if drag::is_button_down() {
+            drag::start(host.page(), load, moved, ended);
+        }
     }
 
     /// While macOS asks for something, its windows must not end up under the panel.
@@ -331,7 +381,7 @@ impl Stage {
     /// The web view is made the first time the panel is opened.
     pub fn open_panel(&self) {
         if self.host.borrow().is_none() {
-            match self.make_host() {
+            match self.make_host("panel", PANEL + AROUND * 2.0, 480.0) {
                 Ok(host) => *self.host.borrow_mut() = Some(host),
                 Err(e) => return eprintln!("the panel could not be opened: {e}"),
             }
@@ -348,21 +398,21 @@ impl Stage {
 
     pub fn close_panel(&self) {
         self.overlays.deselect();
-        self.called.set(false);
         if let Some(host) = &*self.host.borrow() {
             host.close();
         }
         self.bead.set_wall(None);
     }
 
-    fn make_host(&self) -> tauri::Result<Host> {
-        let window = WebviewWindowBuilder::new(&self.handle, "panel", WebviewUrl::App("index.html?view=panel".into()))
+    fn make_host(&self, name: &str, width: f64, height: f64) -> tauri::Result<Host> {
+        let page = WebviewUrl::App(format!("index.html?view={name}").into());
+        let window = WebviewWindowBuilder::new(&self.handle, name, page)
             .visible(false)
             .decorations(false)
             .transparent(true)
             .shadow(false)
             .accept_first_mouse(true)
-            .inner_size(PANEL + AROUND * 2.0, 480.0)
+            .inner_size(width, height)
             .build()?;
         let (tx, rx) = mpsc::channel();
         window.with_webview(move |web| {
@@ -372,7 +422,7 @@ impl Stage {
         let web = rx.recv().map_err(|e| tauri::Error::Io(std::io::Error::other(e)))?;
         // SAFETY: this is the WKWebView, a view that the window keeps alive.
         let web: Retained<NSView> = unsafe { Retained::retain(web as *mut NSView) }.expect("the web view exists");
-        Ok(Host::new(self.mtm, web, PANEL + AROUND * 2.0))
+        Ok(Host::new(self.mtm, web, width))
     }
 
     pub fn layout(&self, width: f64, height: f64, panes: Vec<boncuk_mac::host::Pane>) {

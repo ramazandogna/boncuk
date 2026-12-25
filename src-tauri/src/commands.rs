@@ -56,6 +56,9 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         clips,
         use_clip,
         remove_clips,
+        drag_clip,
+        open_clipboard,
+        close_clipboard,
         player_file,
         waveform,
         plan,
@@ -80,8 +83,12 @@ fn snapshot(app: Shared) -> Snapshot {
 }
 
 #[tauri::command(async)]
-fn layout(app: Shared, width: f64, height: f64, panes: Vec<Pane>) {
-    on_stage(&app.handle, move |stage| stage.layout(width, height, panes));
+fn layout(app: Shared, window: tauri::WebviewWindow, width: f64, height: f64, panes: Vec<Pane>) {
+    let clips = window.label() == "clips";
+    on_stage(&app.handle, move |stage| match clips {
+        true => stage.layout_clips(width, height, panes),
+        false => stage.layout(width, height, panes),
+    });
 }
 
 #[tauri::command(async)]
@@ -238,6 +245,21 @@ fn use_clip(app: Shared, id: u64) -> Answer {
 #[tauri::command(async)]
 fn remove_clips(app: Shared, id: Option<u64>) -> Answer {
     app.remove_clips(id)
+}
+
+#[tauri::command(async)]
+fn drag_clip(app: Shared, id: u64) -> Answer {
+    app.drag_clip(id)
+}
+
+#[tauri::command(async)]
+fn open_clipboard(app: Shared) {
+    app.open_clipboard();
+}
+
+#[tauri::command(async)]
+fn close_clipboard(app: Shared) {
+    app.close_clipboard();
 }
 
 #[tauri::command(async)]

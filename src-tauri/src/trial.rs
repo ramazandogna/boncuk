@@ -67,6 +67,15 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
             sent.ok()?;
             return rx.recv_timeout(Duration::from_secs(5)).ok();
         }
+        // The pointer is there now, for the bead.
+        "look" => {
+            let (x, y) = rest.split_once(' ')?;
+            let at = NSPoint::new(x.parse().ok()?, y.parse().ok()?);
+            on_stage(&app.handle, move |stage| {
+                pretend_pointer(Some(at));
+                stage.bead.look(at);
+            });
+        }
         // mouse down|drag|up <x> <y>, in points from the top left of the main display
         "mouse" => {
             let mut words = rest.split(' ');

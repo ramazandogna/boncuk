@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use boncuk_core::audio::Polish;
-use boncuk_core::clips::{Clip, Clips, What};
+use boncuk_core::clips::{Clip, Clips, Copied, What};
 use boncuk_core::library::free_path;
 use boncuk_core::phase::{Action, Kind, Phase};
 use boncuk_core::settings::{Area, Language, Settings};
@@ -15,6 +15,7 @@ use boncuk_core::take::SECOND;
 use boncuk_core::words::Tongue;
 use boncuk_mac::capture::{Options, Recording, Target};
 use boncuk_mac::clipboard;
+use boncuk_mac::drag::Load;
 use boncuk_mac::microphone::{self, Device, Microphone};
 use boncuk_mac::overlay::Which;
 use boncuk_mac::picker::{Picker, window_frame};
@@ -608,6 +609,7 @@ impl App {
             if let Some(settings) = app.handle.get_webview_window("settings") {
                 let _ = settings.close();
             }
+            stage.close_clips();
             app.close_panel();
         });
     }
@@ -1477,8 +1479,7 @@ impl App {
         }
         self.sound("sec", 1.0);
         let _ = self.handle.emit("clips", ());
-        let app = self.clone();
-        on_stage(&self.handle, move |_| app.close_panel());
+        on_stage(&self.handle, |stage| stage.close_clips());
         Ok(())
     }
 
@@ -1500,21 +1501,52 @@ impl App {
     pub fn open_clipboard(self: &Arc<Self>) {
         let app = self.clone();
         std::thread::spawn(move || {
-            if app.lock().phase != Phase::Idle {
-                return;
+            // The panel makes way, unless it shows a recording.
+            app.close_panel();
+            let open = ask_stage(&app.handle, |stage| {
+                let open = stage.has_clips();
+                if stage.is_story() {
+                    return None;
+                }
+                if open {
+                    stage.close_clips()
+                } else {
+                    stage.open_clips()
+                }
+                Some(!open)
+            });
+            if let Some(open) = open.flatten() {
+                app.sound(if open { "ac" } else { "kapa" }, 1.0);
             }
-            let opened = ask_stage(&app.handle, |stage| stage.call_panel()).flatten();
-            if opened == Some(false) {
-                app.sound("kapa", 1.0);
-                return app.panel_closed();
-            }
-            if opened == Some(true) {
-                app.lock().waiting = Some("clipboard");
-                app.sound("ac", 1.0);
-                app.panel_opened();
-            }
-            let _ = app.handle.emit("clipboard", ());
         });
+    }
+
+    pub fn close_clipboard(&self) {
+        self.sound("kapa", 1.0);
+        on_stage(&self.handle, |stage| stage.close_clips());
+    }
+
+    /// The person drags a clip out of the window.
+    pub fn drag_clip(&self, id: u64) -> Result<(), String> {
+        let load = {
+            let clips = self.clips();
+            match clips.get(id).ok_or("this is not there any more")? {
+                Copied::Text(text) => Load::Text(text),
+                Copied::Files(paths) => Load::Files(paths.into_iter().filter(|p| p.exists()).collect()),
+                Copied::Picture { png, .. } => {
+                    // Under a name that people can live with, because it may end in a folder.
+                    let folder = std::env::temp_dir().join("boncuk-clips");
+                    let file = folder.join(format!("{} {id}.png", tongue(&self.settings()).dragged()));
+                    std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&file, png)).map_err(|e| e.to_string())?;
+                    Load::Files(vec![file])
+                }
+            }
+        };
+        if matches!(&load, Load::Files(paths) if paths.is_empty()) {
+            return Err("the files are gone".into());
+        }
+        on_stage(&self.handle, move |stage| stage.drag_clip(load));
+        Ok(())
     }
 
     // Once a day
