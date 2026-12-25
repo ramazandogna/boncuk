@@ -7,5 +7,6 @@
   <key>NSMicrophoneUsageDescription</key><string>Boncuk records your voice when you start a recording. It stays on your Mac.</string>
   <key>NSCameraUsageDescription</key><string>Boncuk shows your camera on the screen while you record. It stays on your Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Boncuk writes captions for your recordings on this Mac.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Boncuk keeps your recordings in a folder of its own in Documents.</string>
 </dict>
 </plist>

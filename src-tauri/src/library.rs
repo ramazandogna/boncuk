@@ -1,4 +1,4 @@
-//! The list of recordings: the marked files in Movies/Boncuk, newest first.
+//! The list of recordings: the marked files in the folders of Boncuk, newest first.
 //!
 //! There is no database. A file that is renamed stays, one that is deleted in
 //! Finder is gone from the list, and nothing without our mark is ever touched.
@@ -73,20 +73,26 @@ impl Library {
         Ok(entry)
     }
 
-    pub fn list(&self, folder: &Path) -> Vec<Entry> {
-        let mut entries: Vec<_> = marked(folder).filter_map(|p| self.describe(&p).ok()).collect();
+    pub fn list(&self, folders: &[PathBuf]) -> Vec<Entry> {
+        let mut entries: Vec<_> = marked(folders).filter_map(|p| self.describe(&p).ok()).collect();
         entries.sort_by_key(|e| std::cmp::Reverse((e.created, e.path.clone())));
         entries
     }
 }
 
-fn marked(folder: &Path) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| system::is_marked(p))
+fn marked(folders: &[PathBuf]) -> impl Iterator<Item = PathBuf> {
+    folders
+        .iter()
+        .filter_map(|f| std::fs::read_dir(f).ok())
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| system::is_marked(p))
 }
 
 /// Moves recordings to the Trash whose time is up.
-pub fn throw_away_old(folder: &Path, keep: KeepHours) {
-    for path in marked(folder) {
+pub fn throw_away_old(folders: &[PathBuf], keep: KeepHours) {
+    for path in marked(folders) {
         let Ok(created) = std::fs::metadata(&path).and_then(|a| a.created()) else { continue };
         if is_expired(seconds(created), now(), keep)
             && let Err(e) = system::move_to_trash(&path)

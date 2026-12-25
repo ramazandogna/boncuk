@@ -46,10 +46,15 @@ pub struct App {
     pub handle: AppHandle,
     pub library: Library,
     data: PathBuf,
+    documents: PathBuf,
+    /// Where recordings went before. Used when Documents is closed to us.
     movies: PathBuf,
     inner: Mutex<Inner>,
     /// macOS is asking for a permission. Its window is not ours.
     asking: AtomicBool,
+    /// The person is in System Settings for a permission.
+    aside: AtomicBool,
+    quitting: AtomicBool,
     clips: Mutex<Clips>,
     /// The count of the clipboard after Boncuk itself wrote to it.
     own_copy: AtomicIsize,
@@ -118,6 +123,7 @@ pub struct Snapshot {
     version: &'static str,
     waiting: Option<&'static str>,
     permissions: Permissions,
+    folders: Folders,
 }
 
 #[derive(Serialize)]
@@ -125,6 +131,13 @@ struct Permissions {
     screen: Grant,
     microphone: Grant,
     camera: Grant,
+    documents: Grant,
+}
+
+#[derive(Serialize)]
+struct Folders {
+    voice: String,
+    screen: String,
 }
 
 #[derive(Serialize)]
@@ -149,14 +162,17 @@ pub fn tongue(settings: &Settings) -> Tongue {
 }
 
 /// Where settings and unfinished work live, and where finished recordings go.
-fn folders(handle: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+/// Our own data, the folder in Documents, and the one in Movies that came before it.
+fn folders(handle: &AppHandle) -> Result<[PathBuf; 3], String> {
     #[cfg(debug_assertions)]
     if let Some(folder) = crate::trial::folder() {
-        return Ok((folder.join("data"), folder.join("movies")));
+        return Ok(["data", "documents", "movies"].map(|name| folder.join(name)));
     }
-    let data = handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let movies = handle.path().video_dir().map_err(|e| e.to_string())?;
-    Ok((data, movies.join("Boncuk")))
+    let path = handle.path();
+    let data = path.app_data_dir().map_err(|e| e.to_string())?;
+    let documents = path.document_dir().map_err(|e| e.to_string())?;
+    let movies = path.video_dir().map_err(|e| e.to_string())?;
+    Ok([data, documents, movies.join("Boncuk")])
 }
 
 pub fn shortcuts() -> TauriPlugin<Wry> {
@@ -187,12 +203,13 @@ impl App {
     pub fn start(tauri: &mut tauri::App) -> Result<(), String> {
         tauri.set_activation_policy(tauri::ActivationPolicy::Accessory);
         let handle = tauri.handle().clone();
-        let (data, movies) = folders(&handle)?;
+        let [data, documents, movies] = folders(&handle)?;
         let settings = Settings::load(&data.join("settings.json"));
         let voice = Desk::open(&data.join("voice"));
         let app = Arc::new(Self {
             handle: handle.clone(),
             library: Library::default(),
+            documents,
             movies,
             inner: Mutex::new(Inner {
                 settings: settings.clone(),
@@ -215,6 +232,8 @@ impl App {
             clips: Mutex::new(Clips::open(&data.join("clipboard"))),
             data,
             asking: AtomicBool::new(false),
+            aside: AtomicBool::new(false),
+            quitting: AtomicBool::new(false),
             own_copy: AtomicIsize::new(-1),
         });
         tauri.manage(app.clone());
@@ -247,8 +266,145 @@ impl App {
         self.lock().settings.clone()
     }
 
-    pub fn movies(&self) -> &Path {
-        &self.movies
+    /// Where a kind of recording goes.
+    pub fn folder(&self, kind: Kind) -> PathBuf {
+        let settings = self.settings();
+        let (chosen, name) = match kind {
+            Kind::Voice => (settings.voice_folder, "Voice"),
+            Kind::Screen => (settings.screen_folder, "Screen Records"),
+        };
+        chosen.unwrap_or_else(|| self.documents.join("Boncuk").join(name))
+    }
+
+    /// The same, made and tried. The first time macOS asks for the Documents folder,
+    /// so this runs before anything is recorded. A recording is never lost: when the
+    /// folder is closed to us, the one in Movies takes it.
+    pub fn open_folder(self: &Arc<Self>, kind: Kind) -> Result<PathBuf, String> {
+        let folder = self.folder(kind);
+        let first = folder.starts_with(&self.documents) && !self.settings().documents_asked;
+        if first {
+            self.step_aside(true);
+            self.asking.store(true, Ordering::Relaxed);
+        }
+        let made = std::fs::create_dir_all(&folder).and_then(|()| std::fs::read_dir(&folder).map(drop));
+        if first {
+            self.asking.store(false, Ordering::Relaxed);
+            self.step_aside(false);
+            self.remember("documentsAsked", true.into());
+        }
+        if made.is_ok() {
+            return Ok(folder);
+        }
+        self.notice("folderClosed", "");
+        std::fs::create_dir_all(&self.movies).map_err(|e| e.to_string())?;
+        Ok(self.movies.clone())
+    }
+
+    /// Our own folders. Only these are cleaned up after a while. Documents is left out
+    /// until macOS was asked, because looking into it would make macOS ask.
+    fn own_folders(&self) -> Vec<PathBuf> {
+        let asked = self.settings().documents_asked;
+        let mut all = vec![self.folder(Kind::Screen), self.folder(Kind::Voice), self.movies.clone()];
+        all.retain(|f| asked || !f.starts_with(&self.documents));
+        all.dedup();
+        all
+    }
+
+    /// Everywhere a recording may be.
+    pub fn all_folders(&self) -> Vec<PathBuf> {
+        let mut all = self.own_folders();
+        for place in self.settings().places {
+            if !all.contains(&place) {
+                all.push(place);
+            }
+        }
+        all
+    }
+
+    fn documents_state(&self) -> Grant {
+        let inside = [Kind::Screen, Kind::Voice].iter().any(|k| self.folder(*k).starts_with(&self.documents));
+        if !inside {
+            Grant::Granted
+        } else if !self.settings().documents_asked {
+            Grant::Unasked
+        } else if std::fs::read_dir(&self.documents).is_ok() {
+            Grant::Granted
+        } else {
+            Grant::Denied
+        }
+    }
+
+    /// The Documents folder, from the page with the permissions.
+    pub fn permit_documents(self: &Arc<Self>) -> Result<(), String> {
+        if self.documents_state() == Grant::Denied {
+            self.step_aside(true);
+            system::open_link("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders");
+            return Ok(());
+        }
+        self.open_folder(Kind::Voice)?;
+        self.open_folder(Kind::Screen)?;
+        self.changed();
+        Ok(())
+    }
+
+    pub fn choose_folder(self: &Arc<Self>, kind: Kind) -> Result<(), String> {
+        let (now, tongue) = (self.folder(kind), tongue(&self.settings()));
+        let Some(Some(folder)) = ask_stage(&self.handle, move |stage| stage.choose_folder(&now, tongue)) else { return Ok(()) };
+        // What is in the old folder stays in the library.
+        self.know_place(self.folder(kind));
+        self.set(if kind == Kind::Voice { "voiceFolder" } else { "screenFolder" }, json!(folder))
+    }
+
+    fn know_place(self: &Arc<Self>, place: PathBuf) {
+        let mut places = self.settings().places;
+        if !places.contains(&place) {
+            places.push(place);
+            self.remember("places", json!(places));
+        }
+    }
+
+    /// Asks where a finished recording should go. It is already safe in its folder.
+    fn place_file(self: &Arc<Self>, path: PathBuf) -> PathBuf {
+        let settings = self.settings();
+        if !settings.ask_where || self.quitting.load(Ordering::Relaxed) {
+            return path;
+        }
+        let (file, tongue) = (path.clone(), tongue(&settings));
+        let Some(Some(to)) = ask_stage(&self.handle, move |stage| stage.choose_place(&file, tongue)) else { return path };
+        if to == path {
+            return path;
+        }
+        // macOS has asked before it lets anyone choose a name that is taken.
+        let moved = if to.exists() { system::move_to_trash(&to) } else { Ok(()) }
+            .and_then(|()| media::move_file(&path, &to))
+            .and_then(|()| system::mark(&to));
+        if let Err(e) = moved {
+            self.notice("failed", e);
+            return if path.exists() { path } else { to };
+        }
+        if let Some(folder) = to.parent().filter(|f| !self.all_folders().iter().any(|known| known == f)) {
+            self.know_place(folder.into());
+        }
+        to
+    }
+
+    /// Lets the windows of macOS come in front of the panel.
+    fn step_aside(&self, aside: bool) {
+        self.aside.store(aside, Ordering::Relaxed);
+        on_stage(&self.handle, move |stage| stage.yield_front(aside));
+    }
+
+    /// Finishes what is being recorded, and ends.
+    pub fn quit(self: &Arc<Self>) {
+        self.quitting.store(true, Ordering::Relaxed);
+        self.stop();
+        self.handle.exit(0);
+    }
+
+    pub fn show_panel(self: &Arc<Self>) {
+        if ask_stage(&self.handle, |stage| stage.is_open()) == Some(false) {
+            self.toggle_panel();
+        }
     }
 
     pub fn data(&self) -> &Path {
@@ -259,6 +415,13 @@ impl App {
 
     pub fn snapshot(&self) -> Snapshot {
         let desk = ask_stage(&self.handle, |s| s.desk());
+        let documents = self.documents_state();
+        let home = self.documents.parent().unwrap_or(&self.documents);
+        let short = |kind| {
+            let folder = self.folder(kind);
+            folder.strip_prefix(home).map_or_else(|_| folder.display().to_string(), |rest| format!("~/{}", rest.display()))
+        };
+        let folders = Folders { voice: short(Kind::Voice), screen: short(Kind::Screen) };
         let mut inner = self.lock();
         let microphone = microphone::current(inner.settings.microphone.as_deref());
         Snapshot {
@@ -278,7 +441,9 @@ impl App {
                 screen: Permission::Screen.state(),
                 microphone: Permission::Microphone.state(),
                 camera: Permission::Camera.state(),
+                documents,
             },
+            folders,
         }
     }
 
@@ -354,9 +519,6 @@ impl App {
             return Err(e);
         }
         if key == "clipboard" {
-            if let Err(e) = self.register_shortcuts() {
-                self.notice("shortcutTaken", e);
-            }
             self.watch_clipboard();
         }
         if key == "clipLimit"
@@ -365,7 +527,7 @@ impl App {
             self.notice("failed", e.to_string());
         }
         if key == "keepHours" {
-            library::throw_away_old(&self.movies, next.keep_hours);
+            library::throw_away_old(&self.own_folders(), next.keep_hours);
             self.library_changed();
         }
         on_stage(&self.handle, move |stage| stage.apply(&next));
@@ -377,8 +539,7 @@ impl App {
         let settings = self.settings();
         let keys = self.handle.global_shortcut();
         let _ = keys.unregister_all();
-        let clipboard = settings.clipboard.then_some(&settings.clipboard_shortcut);
-        for text in [&settings.open_shortcut, &settings.record_shortcut].into_iter().chain(clipboard) {
+        for text in [&settings.open_shortcut, &settings.record_shortcut, &settings.clipboard_shortcut] {
             let shortcut: Shortcut = text.parse().map_err(|_| "this shortcut cannot be used")?;
             keys.register(shortcut).map_err(|e| e.to_string())?;
         }
@@ -432,7 +593,11 @@ impl App {
     /// but never in the middle of a recording, a question or the story.
     pub fn clicked_outside(self: &Arc<Self>) {
         // The way to a permission goes through another app.
-        if self.lock().phase != Phase::Idle || self.asking.load(Ordering::Relaxed) || self.asks_permissions() {
+        if self.lock().phase != Phase::Idle
+            || self.asking.load(Ordering::Relaxed)
+            || self.aside.load(Ordering::Relaxed)
+            || self.asks_permissions()
+        {
             return;
         }
         let app = self.clone();
@@ -448,6 +613,7 @@ impl App {
     }
 
     fn panel_opened(self: &Arc<Self>) {
+        self.aside.store(false, Ordering::Relaxed);
         let app = self.clone();
         std::thread::spawn(move || {
             app.show_overlays();
@@ -664,28 +830,48 @@ impl App {
             && [Permission::Screen, Permission::Microphone, Permission::Camera].iter().any(|p| !p.granted())
     }
 
-    fn ask_for(&self, permission: Permission) -> bool {
+    fn ask_for(self: &Arc<Self>, permission: Permission) -> bool {
+        if permission.granted() {
+            return true;
+        }
+        self.step_aside(true);
         self.asking.store(true, Ordering::Relaxed);
         let granted = permission.ask();
         self.asking.store(false, Ordering::Relaxed);
+        if granted {
+            self.step_aside(false);
+        }
         granted
     }
 
     /// Asks before anything is recorded. When macOS does not show its question, the
     /// right page of System Settings opens instead.
-    pub fn permit(&self, permission: Permission) {
+    pub fn permit(self: &Arc<Self>, permission: Permission) {
         let before = permission.state();
-        if !self.ask_for(permission) && (before == Grant::Denied || permission == Permission::Screen) {
-            permission.open_settings();
+        if !self.ask_for(permission) {
+            self.open_page(permission, before);
         }
         self.changed();
     }
 
-    fn need(&self, permission: Permission, notice: &str) -> bool {
+    /// The first question about the screen has its own way to System Settings. A second
+    /// window beside it would only confuse.
+    fn open_page(self: &Arc<Self>, permission: Permission, before: Grant) {
+        let settled = if permission == Permission::Screen { self.settings().screen_asked } else { before == Grant::Denied };
+        if settled {
+            permission.open_settings();
+        }
+        if permission == Permission::Screen {
+            self.remember("screenAsked", true.into());
+        }
+    }
+
+    fn need(self: &Arc<Self>, permission: Permission, notice: &str) -> bool {
+        let before = permission.state();
         if self.ask_for(permission) {
             return true;
         }
-        permission.open_settings();
+        self.open_page(permission, before);
         self.notice(notice, "");
         false
     }
@@ -704,6 +890,7 @@ impl App {
             self.notice("diskFull", "");
             return Ok(false);
         }
+        self.open_folder(Kind::Screen)?;
         let area = self.area();
         let only = ask_stage(&self.handle, |stage| {
             let all = Display::all(stage.main_thread());
@@ -877,7 +1064,7 @@ impl App {
         });
         self.show_overlays();
         match made {
-            Ok(path) => self.finished(&path),
+            Ok(path) => self.finished(path),
             Err(e) => self.notice("notFinished", e),
         }
     }
@@ -887,7 +1074,7 @@ impl App {
         Polish { noise: s.noise, loudness: s.loudness, soften_plosives: s.soften_plosives }
     }
 
-    fn finish_session(&self, session: &Path) -> Result<PathBuf, String> {
+    fn finish_session(self: &Arc<Self>, session: &Path) -> Result<PathBuf, String> {
         let out = self.new_file(true, "mp4")?;
         session::finish(session, self.polish(), &out)?;
         system::mark(&out)?;
@@ -899,16 +1086,17 @@ impl App {
         Ok(out)
     }
 
-    fn new_file(&self, screen: bool, extension: &str) -> Result<PathBuf, String> {
-        std::fs::create_dir_all(&self.movies).map_err(|e| e.to_string())?;
+    fn new_file(self: &Arc<Self>, screen: bool, extension: &str) -> Result<PathBuf, String> {
+        let folder = self.open_folder(if screen { Kind::Screen } else { Kind::Voice })?;
         let words = tongue(&self.settings());
         let what = if screen { words.screen_recording() } else { words.voice_recording() };
         let [year, month, day, hour, minute] = system::local_time();
         let name = format!("{what} {year}-{month:02}-{day:02} {hour:02}.{minute:02}");
-        Ok(free_path(&self.movies, &name, extension))
+        Ok(free_path(&folder, &name, extension))
     }
 
-    fn finished(&self, path: &Path) {
+    fn finished(self: &Arc<Self>, path: PathBuf) {
+        let path = &self.place_file(path);
         system::copy_file(path);
         self.library_changed();
         self.notice("copied", "");
@@ -968,6 +1156,7 @@ impl App {
         if !self.need(Permission::Microphone, "needMicrophone") {
             return Ok(false);
         }
+        self.open_folder(Kind::Voice)?;
         self.set_meter(false);
         if !self.count_down(attempt) {
             return Ok(false);
@@ -1099,7 +1288,7 @@ impl App {
     }
 
     /// Makes the finished sound file and clears the desk.
-    pub fn finish_voice(&self) -> Result<(), String> {
+    pub fn finish_voice(self: &Arc<Self>) -> Result<(), String> {
         let polish = self.polish();
         let out = self.new_file(false, "m4a")?;
         let mut inner = self.lock();
@@ -1118,7 +1307,7 @@ impl App {
         inner.voice = Desk::open(&folder);
         drop(inner);
         self.changed();
-        self.finished(&out);
+        self.finished(out);
         Ok(())
     }
 
@@ -1307,19 +1496,18 @@ impl App {
         Ok(())
     }
 
-    fn open_clipboard(self: &Arc<Self>) {
+    /// A second press closes it again.
+    pub fn open_clipboard(self: &Arc<Self>) {
         let app = self.clone();
         std::thread::spawn(move || {
             if app.lock().phase != Phase::Idle {
                 return;
             }
-            let opened = ask_stage(&app.handle, |stage| {
-                let closed = !stage.is_open();
-                if closed {
-                    stage.open_panel();
-                }
-                closed
-            });
+            let opened = ask_stage(&app.handle, |stage| stage.call_panel()).flatten();
+            if opened == Some(false) {
+                app.sound("kapa", 1.0);
+                return app.panel_closed();
+            }
             if opened == Some(true) {
                 app.lock().waiting = Some("clipboard");
                 app.sound("ac", 1.0);
@@ -1335,7 +1523,7 @@ impl App {
     /// is opened, so that nothing has to wake up in between.
     fn daily(self: &Arc<Self>) {
         let settings = self.settings();
-        library::throw_away_old(&self.movies, settings.keep_hours);
+        library::throw_away_old(&self.own_folders(), settings.keep_hours);
         if library::now().saturating_sub(settings.last_check) < DAY {
             return;
         }

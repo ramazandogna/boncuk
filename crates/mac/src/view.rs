@@ -94,6 +94,8 @@ pub enum Input {
     Drag(CGPoint),
     Up(CGPoint),
     Move(CGPoint),
+    /// The right button, or a click with Control.
+    Menu,
     /// The key as typed without modifiers, with ⌘ and Shift.
     Key {
         code: u16,
@@ -167,8 +169,14 @@ define_class!(
         }
 
         #[unsafe(method(mouseDown:))]
-        fn mouse_down(&self, _event: &NSEvent) {
-            self.send(Input::Down(self.pointer()));
+        fn mouse_down(&self, event: &NSEvent) {
+            let menu = event.modifierFlags().contains(NSEventModifierFlags::Control);
+            self.send(if menu { Input::Menu } else { Input::Down(self.pointer()) });
+        }
+
+        #[unsafe(method(rightMouseDown:))]
+        fn right_mouse_down(&self, _event: &NSEvent) {
+            self.send(Input::Menu);
         }
 
         #[unsafe(method(mouseDragged:))]

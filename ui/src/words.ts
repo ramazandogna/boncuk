@@ -61,7 +61,7 @@ const tr = {
   breeze: "Esinti",
   breezeNote: "Çok seyrek, hafifçe sallanır",
   tuck: "Menü çubuğuna al",
-  permitTitle: "Üç izin, bir kez",
+  permitTitle: "Birkaç izin, bir kez",
   permitText: "macOS her birini ayrı sorar. Şimdi verirseniz kayıt sırasında önünüze soru çıkmaz.",
   permitScreen: "Ekran",
   permitScreenNote: "Ekranınızı kaydetmek için",
@@ -105,7 +105,7 @@ const tr = {
   nothingFound: "Bulunamadı",
   clipsEmpty: "Kopyaladığınız yazı, görsel ve dosyalar burada görünür",
   clipsDenied: "macOS panoyu okumaya izin vermiyor. Sistem Ayarları, Gizlilik ve Güvenlik bölümünden açabilirsiniz",
-  clipsKeys: "↑↓ seç   ↩ kopyala   ␣ bak   ⌫ at",
+  clipsKeys: "↑↓ seç   ↩ kopyala, sonra ⌘V   ⌫ at",
   clipsTitle: "Kopyaladıklarınız burada dursun",
   clipsText: "Yazı, görsel ve dosyalar yalnız bu Mac’te kalır. Parola yöneticilerinin gizli dedikleri saklanmaz. macOS izin sorarsa Sistem Ayarları’ndan hep izin verebilirsiniz",
   turnOn: "Aç",
@@ -116,6 +116,13 @@ const tr = {
   clipLimitNote: "Eskiler kendiliğinden gider",
   clipsClear: "Hepsini at",
   clipsClearNote: "Panodaki geçmiş silinir",
+  documents: "Belgeler",
+  permitDocumentsNote: "Kayıtları kendi klasöründe tutmak için",
+  askWhere: "Bitince yerini sor",
+  askWhereNote: "Vazgeçerseniz aşağıdaki klasörde kalır",
+  voiceFolder: "Ses kayıtları",
+  screenFolder: "Ekran kayıtları",
+  folderClosed: "Klasör açılamadı, kayıtlar Filmler’deki Boncuk klasörüne gidiyor",
 };
 
 const en: typeof tr = {
@@ -181,7 +188,7 @@ const en: typeof tr = {
   breeze: "Breeze",
   breezeNote: "Swings a little, very rarely",
   tuck: "Put into the menu bar",
-  permitTitle: "Three permissions, once",
+  permitTitle: "A few permissions, once",
   permitText: "macOS asks for each one. Give them now, and nothing interrupts you while you record.",
   permitScreen: "Screen",
   permitScreenNote: "To record your screen",
@@ -225,7 +232,7 @@ const en: typeof tr = {
   nothingFound: "Nothing found",
   clipsEmpty: "Text, pictures and files that you copy show up here",
   clipsDenied: "macOS does not let Boncuk read the clipboard. You can allow it in System Settings, Privacy & Security",
-  clipsKeys: "↑↓ choose   ↩ copy   ␣ look   ⌫ remove",
+  clipsKeys: "↑↓ choose   ↩ copy, then ⌘V   ⌫ remove",
   clipsTitle: "Keep what you copy",
   clipsText: "Text, pictures and files stay on this Mac. What a password manager marks as secret is not kept. If macOS asks, you can always allow it in System Settings",
   turnOn: "Turn on",
@@ -236,6 +243,13 @@ const en: typeof tr = {
   clipLimitNote: "Older ones go by themselves",
   clipsClear: "Throw all away",
   clipsClearNote: "Empties the history",
+  documents: "Documents",
+  permitDocumentsNote: "To keep recordings in a folder of their own",
+  askWhere: "Ask where to save",
+  askWhereNote: "If you cancel, it stays in the folder below",
+  voiceFolder: "Voice recordings",
+  screenFolder: "Screen recordings",
+  folderClosed: "The folder cannot be opened. Recordings go to the Boncuk folder in Movies",
 };
 
 export type Word = keyof typeof tr;

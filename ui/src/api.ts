@@ -25,6 +25,7 @@ export interface Settings {
   countdown: number;
   keys: Keys;
   clipboard: boolean;
+  askWhere: boolean;
   clipLimit: number;
   clipboardShortcut: string;
   microphone: string | null;
@@ -46,7 +47,7 @@ export interface Settings {
   area: Area;
 }
 
-export type Permission = 'screen' | 'microphone' | 'camera';
+export type Permission = 'screen' | 'microphone' | 'camera' | 'documents';
 /** `denied` means that macOS will not ask again, and only System Settings can help. */
 export type Grant = 'granted' | 'unasked' | 'denied';
 
@@ -73,6 +74,7 @@ export interface Snapshot {
   version: string;
   waiting: string | null;
   permissions: Record<Permission, Grant>;
+  folders: Record<Kind, string>;
 }
 
 export interface Entry {

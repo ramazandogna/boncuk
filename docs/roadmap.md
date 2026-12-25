@@ -41,14 +41,18 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 - [x] Video with checked quality, sound, pictures
 
 ## 7. Feel, keys and clipboard
-Written, compiled and tested without a screen: unit tests, and the pages in a headless browser. None of it has been used in the running app yet.
+A box is ticked where the running app was driven and looked at. The rest has unit tests, and its pages were tried in a headless browser.
 - [ ] Gaze, hover, breeze, three sizes, menu bar icon
 - [ ] A click somewhere else closes the panel and the settings
 - [ ] Permissions during setup
 - [ ] One picker for display, window and area, with several displays
 - [ ] Countdown on the bead
-- [ ] Ten seconds back, go on, keys that can be changed
-- [ ] Clipboard with text, pictures and files
+- [x] Ten seconds back, go on, stop with the mouse while speaking
+- [ ] Keys that can be changed
+- [x] Clipboard with text, pictures and files
+- [ ] Asking where to save, choosing folders (the default folder works)
+- [ ] Panel behind the questions of macOS
+- [ ] Menu of the right button (it opens; its choices were not tried by hand)
 
 ## 8. Release
 - [x] English and Turkish

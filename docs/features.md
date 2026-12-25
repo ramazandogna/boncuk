@@ -11,14 +11,16 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - It answers the hand. The eye follows a pointer that comes near; under the pointer the glass lifts, the cursor becomes a hand and the trackpad taps once. **1.0**
 - It moves when you pull it, and once in a long while a light breeze passes. The gaze and the breeze can be turned off. Otherwise nothing is drawn. **1.0**
 - Three sizes. The place and the size are always in sight on their own page in the settings. **1.0**
-- A small button puts it into the menu bar. A click on the icon hangs it again in its place. **1.0**
+- A small button puts it into the menu bar, as a white or black icon like the others there. A click on the icon hangs it again in its place. **1.0**
+- The right button opens a menu on the bead and on the icon: open, clipboard, settings, move, quit. Quitting finishes a recording first. **1.0**
 - Before any recording it counts 3, 2, 1. The countdown can be 5 seconds or none, and Esc backs out. **1.0**
 - While recording, the pupil turns red. Nothing else moves. **1.0**
 - A click anywhere else closes the panel and the settings, unless something is being recorded or asked. **1.0**
 
 ## First run
 
-- A short story, and then the three permissions on one page: screen, microphone, camera. Each has its own button and shows whether it was given. People who skip it are asked when they need one. **1.0**
+- A short story, and then the three permissions on one page: screen, microphone, camera. Each has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
+- The Documents folder is the fourth, because macOS guards it too. **1.0**
 
 ## Screen recording
 
@@ -58,6 +60,9 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 ## Library
 
+- Recordings go to `Documents/Boncuk/Voice` and `Documents/Boncuk/Screen Records`. Both folders can be changed. **1.0**
+- After a recording Boncuk asks where to put it. The file is already safe, so cancelling loses nothing. The question can be turned off. **1.0**
+- Only Boncuk's own folders are cleaned up after a while. A recording that was put somewhere else stays. **1.0**
 - Recordings, newest first. A file deleted in Finder disappears from the list. **1.0**
 - A finished recording is copied, ready to paste. Copying something else replaces it, as always on a Mac; one click in the library copies it again. **1.0**
 - Keep for: always, 2, 5, 8, 12, 16 or 24 hours, 2 days, 1 week (default). After that it goes to the Trash, never straight to deletion. **1.0**
@@ -70,7 +75,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - What a password manager marks as secret is not kept. Everything stays on this Mac, as plain files in the app's folder. **1.0**
 - Search by typing. Arrows choose, Return copies and closes, ⌥1 to ⌥9 copy directly, Space opens a picture, Delete removes. **1.0**
 - Keeps 25, 50, 100 or 200. Older ones are deleted, not moved to the Trash. **1.0**
-- Opens from any app with ⌃⌥V, which can be changed. **1.0**
+- ⌃⌥V, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. **1.0**
 
 ## Player and picture viewer
 

@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -105,6 +105,17 @@ pub struct Settings {
     pub open_shortcut: String,
     pub record_shortcut: String,
     pub keys: Keys,
+
+    /// Where recordings go. `None` is the folder in Documents.
+    pub voice_folder: Option<PathBuf>,
+    pub screen_folder: Option<PathBuf>,
+    /// Asks for a place after every recording.
+    pub ask_where: bool,
+    /// Other folders that people chose, so that the library finds what is in them.
+    pub places: Vec<PathBuf>,
+    /// macOS has been asked for the Documents folder, and for the screen.
+    pub documents_asked: bool,
+    pub screen_asked: bool,
 
     /// Keeps what is copied. Off until the person wants it.
     pub clipboard: bool,
@@ -221,6 +232,12 @@ impl Default for Settings {
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
             keys: Keys::default(),
+            voice_folder: None,
+            screen_folder: None,
+            ask_where: true,
+            places: Vec::new(),
+            documents_asked: false,
+            screen_asked: false,
             clipboard: false,
             clip_limit: 50,
             clipboard_shortcut: "ctrl+alt+KeyV".into(),

@@ -17,7 +17,7 @@ use objc2_foundation::{NSPoint, NSProcessInfo};
 use tauri::Manager;
 
 use crate::app::App;
-use crate::stage::ask_stage;
+use crate::stage::{ask_stage, on_stage};
 
 pub fn folder() -> Option<PathBuf> {
     std::env::var_os("BONCUK_TRIAL").map(PathBuf::from)
@@ -52,6 +52,9 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
     match name {
         "toggle" => app.toggle_panel(),
         "record" => app.record_from_anywhere(),
+        // Stays open until somebody clicks, or `trial.sh stop`.
+        "menu" => on_stage(&app.handle, |stage| stage.show_menu()),
+        "clipboard" => app.open_clipboard(),
         "wait" => std::thread::sleep(Duration::from_millis(rest.parse().ok()?)),
         "drop" => app.open_player(rest.into()),
         // js <window> <expression>

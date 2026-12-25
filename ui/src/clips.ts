@@ -9,6 +9,7 @@ let denied = false;
 let query = '';
 let at = 0;
 let changed = () => {};
+let resized = () => {};
 
 const pictures = new Map<string, string>();
 /** macOS writes ş in a file name as two characters. People search for one. */
@@ -59,6 +60,7 @@ function list() {
   if (!box) return;
   box.innerHTML = rows();
   box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  resized();
 }
 
 export function focusSearch() {
@@ -112,8 +114,11 @@ export function clipKey(event: KeyboardEvent) {
   return true;
 }
 
-export function startClips(render: () => void) {
+export function startClips(render: () => void, measure: () => void) {
   changed = render;
+  resized = measure;
+  // A picture has no height until it is loaded.
+  document.addEventListener('load', event => { if ((event.target as Element).closest?.('.cbs')) measure(); }, true);
   document.addEventListener('input', event => {
     if (event.target !== field()) return;
     query = field()!.value;

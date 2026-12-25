@@ -36,6 +36,15 @@ words! {
     pick_cancel: "Vazgeçmek için esc", "Esc to go back";
     screen_recording: "Ekran kaydı", "Screen recording";
     voice_recording: "Ses kaydı", "Voice recording";
+    open_panel: "Boncuk'u aç", "Open Boncuk";
+    clipboard: "Pano", "Clipboard";
+    settings: "Ayarlar…", "Settings…";
+    hang: "Boncuğu yerine as", "Hang the bead";
+    tuck: "Menü çubuğuna al", "Move to the menu bar";
+    quit: "Boncuk'tan çık", "Quit Boncuk";
+    save_where: "Kaydınız hazır. Vazgeçerseniz Boncuk klasöründe kalır.", "Your recording is ready. If you cancel, it stays in the Boncuk folder.";
+    save: "Kaydet", "Save";
+    choose: "Seç", "Choose";
     small: "küçük", "small";
 }
 

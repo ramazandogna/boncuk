@@ -2,7 +2,7 @@ import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type 
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, type Eye, type Icon } from './icons';
 import { clipKey, clipsPage, focusSearch, loadClips, removeClip, resetClips, startClips, useClip } from './clips';
-import { complete, permits } from './permits';
+import { complete, permit, permits } from './permits';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
 /** Bars of the waveform for each second. The same number is in the core. */
@@ -144,9 +144,18 @@ function voicePage() {
     <div class="wv">${wave()}</div>
     <div class="ln">${app.voice.canUndo && take.message && !speaking
       ? `<span role="status">${take.message}</span><button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>`
-      : `<span>${clock(head / RATE)}</span>${app.voice.canUndo && !speaking ? `<button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>` : ''}<span>${clock(n / RATE)}</span>`}</div>
+      : `<span data-t>${clock(head / RATE)}</span>${app.voice.canUndo && !speaking ? `<button data-a="undo" ${keyed(app.settings.keys.undo)}>${w('undo')} ${hint(app.settings.keys.undo)}</button>` : ''}<span data-t>${clock(n / RATE)}</span>`}</div>
     <div class="iki go"><button class="pl" data-a="back" ${keyed(app.settings.keys.back)} ${ask || working || !head ? 'disabled' : ''}>${icon('back')}${w('tenBack')} ${hint(app.settings.keys.back)}</button>
       <button class="pl" data-a="flip" ${keyed(app.settings.keys.pause)} ${ask || working ? 'disabled' : ''}>${icon(speaking ? 'pause' : 'microphone')}${w(speaking ? 'pause' : 'goOnShort')} ${hint(app.settings.keys.pause)}</button></div>${speaking || working ? '' : footer()}</div>`;
+}
+
+/** Only what moves while speaking or listening. The buttons stay as they are. */
+function follow() {
+  const box = page.querySelector('.wv'), times = page.querySelectorAll('.ln [data-t]');
+  if (!box || times.length < 2 || take.head < 2) return render();
+  box.innerHTML = wave();
+  times[0].textContent = clock(take.head / RATE);
+  times[1].textContent = clock(take.bars.length / RATE);
 }
 
 function wave() {
@@ -220,7 +229,19 @@ const asksPermits = () => !app.settings.permissionsSeen && !complete(app) && pha
 
 // Drawing
 
+/** A button that is replaced between press and release never gets its click. So nothing
+ *  is drawn while one is held. */
+let held = false, late = false;
+addEventListener('pointerdown', event => { held = !!(event.target as Element).closest?.('button'); }, true);
+for (const name of ['pointerup', 'pointercancel', 'blur'] as const) addEventListener(name, () => {
+  held = false;
+  // The click comes right after this, and must find its button.
+  if (late) setTimeout(render);
+}, true);
+
 function render() {
+  if (held) { late = true; return; }
+  late = false;
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
@@ -347,7 +368,9 @@ async function listenFrom() {
   const begun = performance.now();
   playTimer = setInterval(() => {
     take.head = from + Math.floor((performance.now() - begun) / 1000 * RATE);
-    if (take.head >= take.bars.length) { take.head = take.bars.length; hush(); }
+    if (take.head < take.bars.length) return follow();
+    take.head = take.bars.length;
+    hush();
     render();
   }, 1000 / RATE);
   render();
@@ -472,7 +495,7 @@ const actions: Record<string, (value: string) => unknown> = {
   link: name => call('link', { name }),
   async permit(value) {
     if (value === 'screen') askedScreen = true;
-    await call('permit', { name: value });
+    await permit(value);
     await refresh();
   },
   restart() {
@@ -524,7 +547,7 @@ async function loadLibrary() {
 export async function start() {
   on('changed', () => void refresh());
   on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); if (tab === 'clipboard') { resetClips(); void loadClips(); } });
-  startClips(render);
+  startClips(render, measure);
   on('clips', () => { if (tab === 'clipboard') void loadClips(); });
   on('clipboard', showClips);
   on('library', () => { if (tab === 'library') void loadLibrary(); });
@@ -544,7 +567,7 @@ export async function start() {
     if (take.mode === 'again') take.bars.splice(take.head, 0, value);
     else take.bars[take.head] = value;
     take.fresh[1] = ++take.head;
-    render();
+    follow();
   });
   // Back from System Settings: look again what is allowed now.
   addEventListener('focus', () => { if (story === PERMITS || asksPermits()) void refresh(); });

@@ -2,18 +2,19 @@
 //! around a recording. Other threads reach it with `on_stage` or `ask_stage`.
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 
 use boncuk_core::settings::{BeadSize, Place, Settings, Sounds};
+use boncuk_core::words::Tongue;
 use boncuk_mac::bead::{Bead, Hang};
 use boncuk_mac::capture::Target;
 use boncuk_mac::host::Host;
 use boncuk_mac::menu::MenuIcon;
 use boncuk_mac::overlay::{Overlays, Which};
 use boncuk_mac::picker::Picker;
-use boncuk_mac::view::{Desk, rect};
+use boncuk_mac::view::{Desk, pointer, rect};
 use boncuk_mac::watch::{Seen, Watch};
 use boncuk_mac::{bead, overlay, system};
 use objc2::MainThreadMarker;
@@ -50,6 +51,8 @@ pub struct Stage {
     _watch: Watch,
     /// The display being recorded, where camera and picture belong.
     filmed: Cell<Option<u32>>,
+    /// The panel was called to the pointer, away from the bead.
+    called: Cell<bool>,
     story: Cell<bool>,
     width: Cell<f64>,
 }
@@ -93,6 +96,7 @@ impl Stage {
                 drop: Box::new(move |path| drop.open_player(path)),
                 knock: Box::new(move |volume| knock.sound("carp", volume)),
                 tuck: Box::new(move || tuck.tuck(true)),
+                menu: Box::new(|| STAGE.with_borrow(|s| s.clone()).iter().for_each(|s| s.show_menu())),
             },
         );
         let (moved, shape, grid, choose, snapped, key) =
@@ -141,6 +145,7 @@ impl Stage {
             breeze: Cell::default(),
             _watch: watch,
             filmed: Cell::default(),
+            called: Cell::default(),
             story: Cell::new(story),
             width: Cell::new(PANEL),
         });
@@ -172,11 +177,41 @@ impl Stage {
         let mut icon = self.icon.borrow_mut();
         if tucked && icon.is_none() {
             let app = App::of(&self.handle);
-            *icon = Some(MenuIcon::new(self.mtm, label, move || app.tuck(false)));
+            *icon = Some(MenuIcon::new(
+                self.mtm,
+                label,
+                move || app.tuck(false),
+                || STAGE.with_borrow(|s| s.clone()).iter().for_each(|s| s.show_menu()),
+            ));
         } else if !tucked {
             icon.take();
         }
         self.bead.set_shown(!tucked);
+    }
+
+    /// The menu of the right button, on the bead and on its icon.
+    pub fn show_menu(&self) {
+        let app = App::of(&self.handle);
+        let (settings, tongue) = (app.settings(), crate::app::tongue(&app.settings()));
+        let place = if settings.tucked { tongue.hang() } else { tongue.tuck() };
+        let items = [
+            Some(tongue.open_panel()),
+            Some(tongue.clipboard()),
+            Some(tongue.settings()),
+            None,
+            Some(place),
+            None,
+            Some(tongue.quit()),
+        ];
+        let chosen = boncuk_mac::menu::choose(self.mtm, &items);
+        std::thread::spawn(move || match chosen {
+            Some(0) => app.show_panel(),
+            Some(1) => app.open_clipboard(),
+            Some(2) => app.open_settings(None),
+            Some(4) => app.tuck(!settings.tucked),
+            Some(6) => app.quit(),
+            _ => {}
+        });
     }
 
     /// The red pupil, on the glass or on the icon.
@@ -236,10 +271,17 @@ impl Stage {
     fn place_panel(&self) {
         let host = self.host.borrow();
         let Some(host) = &*host else { return };
-        let desk = self.desk.get();
+        let mut desk = self.desk.get();
         let width = self.width.get();
+        let icon = self.icon.borrow().as_ref().and_then(MenuIcon::place);
         let (x, top) = if self.story.get() {
             (desk.frame.size.width / 2.0, 250.0)
+        } else if self.called.get() {
+            desk = Desk::at(self.mtm, pointer(self.mtm)).unwrap_or(desk);
+            (desk.frame.size.width / 2.0, desk.frame.size.height * 0.2)
+        } else if let Some(at) = icon {
+            desk = Desk::at(self.mtm, at).unwrap_or(desk);
+            (at.x - desk.frame.origin.x, 8.0)
         } else {
             (self.hang(desk).x, self.hang(desk).bottom() + GAP)
         };
@@ -265,6 +307,27 @@ impl Stage {
         self.host.borrow().as_ref().is_some_and(Host::is_open)
     }
 
+    /// Opens the panel in the middle of the display with the pointer, or closes it when
+    /// it is already there. `None` when it was open at its usual place.
+    pub fn call_panel(&self) -> Option<bool> {
+        if !self.is_open() {
+            self.called.set(true);
+            self.open_panel();
+            return Some(true);
+        }
+        self.called.get().then(|| {
+            self.close_panel();
+            false
+        })
+    }
+
+    /// While macOS asks for something, its windows must not end up under the panel.
+    pub fn yield_front(&self, yields: bool) {
+        if let Some(host) = &*self.host.borrow() {
+            host.yield_front(yields);
+        }
+    }
+
     /// The web view is made the first time the panel is opened.
     pub fn open_panel(&self) {
         if self.host.borrow().is_none() {
@@ -276,6 +339,7 @@ impl Stage {
         // A display may have changed since the last time.
         self.settle();
         if let Some(host) = &*self.host.borrow() {
+            host.yield_front(false);
             host.open();
             self.set_wall(host);
         }
@@ -284,6 +348,7 @@ impl Stage {
 
     pub fn close_panel(&self) {
         self.overlays.deselect();
+        self.called.set(false);
         if let Some(host) = &*self.host.borrow() {
             host.close();
         }
@@ -355,6 +420,14 @@ impl Stage {
 
     pub fn choose_file(&self, only_pictures: bool) -> Option<PathBuf> {
         overlay::choose_file(self.mtm, only_pictures)
+    }
+
+    pub fn choose_folder(&self, now: &Path, tongue: Tongue) -> Option<PathBuf> {
+        overlay::choose_folder(self.mtm, now, tongue.choose())
+    }
+
+    pub fn choose_place(&self, file: &Path, tongue: Tongue) -> Option<PathBuf> {
+        overlay::choose_place(self.mtm, file, tongue.save_where(), tongue.save())
     }
 
     pub fn main_thread(&self) -> MainThreadMarker {

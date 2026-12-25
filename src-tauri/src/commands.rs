@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use boncuk_core::library::Media;
 use boncuk_core::phase::Kind;
 use boncuk_core::settings::{CaptionLanguage, write_atomically};
 use boncuk_mac::captions::{self, Line};
@@ -66,6 +67,8 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         story,
         end_story,
         permit,
+        permit_documents,
+        choose_folder,
         restart,
         quit
     ]
@@ -171,7 +174,7 @@ fn microphones() -> Vec<Device> {
 
 #[tauri::command(async)]
 fn library(app: Shared) -> Vec<Entry> {
-    app.library.list(app.movies())
+    app.library.list(&app.all_folders())
 }
 
 #[tauri::command(async)]
@@ -268,7 +271,9 @@ fn shrink(app: Shared, path: PathBuf, level: Level) -> Answer<Option<Entry>> {
     let plan = app.plan_of(&path).map_or_else(|| Plan::make(&path), Ok)?;
     let name = format!("{}, {}", path.file_stem().unwrap_or_default().to_string_lossy(), tongue(&app.settings()).small());
     let handle = app.handle.clone();
-    let made = plan.run(&path, level, app.movies(), &name, move |done| {
+    let kind = if Media::of(&path) == Some(Media::Sound) { Kind::Voice } else { Kind::Screen };
+    let folder = app.open_folder(kind)?;
+    let made = plan.run(&path, level, &folder, &name, move |done| {
         let _ = handle.emit("progress", done);
     })?;
     let Some(made) = made else { return Ok(None) };
@@ -368,8 +373,18 @@ fn restart(app: Shared) {
 }
 
 #[tauri::command(async)]
+fn permit_documents(app: Shared) -> Answer {
+    app.permit_documents()
+}
+
+#[tauri::command(async)]
+fn choose_folder(app: Shared, kind: Kind) -> Answer {
+    app.choose_folder(kind)
+}
+
+#[tauri::command(async)]
 fn quit(app: Shared) {
-    app.handle.exit(0);
+    app.quit();
 }
 
 pub fn window_closed(window: &tauri::Window) {

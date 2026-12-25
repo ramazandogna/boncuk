@@ -66,6 +66,7 @@ pub struct Events {
     pub knock: Box<dyn Fn(f32)>,
     /// The small button was pressed: into the menu bar.
     pub tuck: Box<dyn Fn()>,
+    pub menu: Box<dyn Fn()>,
 }
 
 pub struct Bead {
@@ -391,6 +392,7 @@ impl Bead {
             }
             Input::Up(_) => self.release(),
             Input::Press => (self.events.click)(),
+            Input::Menu => (self.events.menu)(),
             Input::Drop(path) => (self.events.drop)(path),
             Input::Frame(seconds) => self.frame(seconds),
             Input::Move(_) | Input::Key { .. } => {}

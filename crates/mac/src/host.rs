@@ -135,6 +135,11 @@ impl Host {
         if hidden { self.panel.orderOut(None) } else { self.panel.makeKeyAndOrderFront(None) }
     }
 
+    /// Lets windows of other apps and questions of macOS come in front, or not.
+    pub fn yield_front(&self, yields: bool) {
+        self.panel.setLevel(if yields { NSNormalWindowLevel } else { NSStatusWindowLevel + 1 });
+    }
+
     pub fn take_keys(&self) {
         self.panel.makeKeyWindow();
         self.panel.makeFirstResponder(Some(&self.web));

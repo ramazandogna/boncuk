@@ -1,8 +1,8 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { attempt, call, on, type Device, type Keys, type Section, type Settings, type Snapshot } from './api';
+import { attempt, call, on, type Device, type Keys, type Kind, type Section, type Settings, type Snapshot } from './api';
 import { draw, escape, hint, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
-import { permits } from './permits';
+import { permit, permits } from './permits';
 import { speak, speedName, w, type Word } from './words';
 
 const SECTIONS: [Section, Icon][] = [
@@ -49,6 +49,9 @@ const countdown = () => pick('countdown', w('countdown'), [[0, w('countdownOff')
 /** `ctrl+alt+KeyB` as people know it: ⌃⌥B. */
 const keysName = (keys: string) => keys.split('+').map(k => ({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')).join('');
 
+const folder = (kind: Kind, label: string) =>
+  `<div class="st"><span>${label}<small>${escape(app.folders[kind])}</small></span><button class="pl" data-a="folder" data-v="${kind}" aria-label="${label}: ${w('change')}">${w('change')}</button></div>`;
+
 /** A key that can be changed. */
 const line = (slot: Slot, word: Word, keys: string) =>
    `<div class="st short"><span>${w(word)}</span><button class="keys" data-a="listen" data-v="${slot}" aria-label="${w(word)}: ${w('change')}">${listening === slot ? w('pressKeys') : keys}</button></div>`;
@@ -57,6 +60,7 @@ const warning = () => problem ? `<small class="warn" role="alert">${problem}</sm
 
 const pages: Record<Section, () => string> = {
   general: () => choose('keepHours', w('keep'), [[0, w('always')], ...[2, 5, 8, 12, 16, 24].map((h): Choice => [h, w('hours', `${h}`)]), [48, w('twoDays')], [168, w('oneWeek')]], w('keepNote'))
+    + toggle('askWhere', w('askWhere'), w('askWhereNote')) + folder('voice', w('voiceFolder')) + folder('screen', w('screenFolder'))
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
     + choose('language', w('language'), [['system', w('languageSystem')], ['tr', 'Türkçe'], ['en', 'English']])
     + toggle('openAtLogin', w('openAtLogin'))
@@ -118,9 +122,10 @@ page.addEventListener('click', event => {
   else if (a === 'pick') void set(key, JSON.parse(v));
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
+  else if (a === 'folder') void call('choose_folder', { kind: v });
   else if (a === 'clear') void call('remove_clips', { id: null });
   else if (a === 'usual') void set('keys', {});
-  else if (a === 'permit') void call('permit', { name: v }).then(refresh);
+  else if (a === 'permit') void permit(v!).then(refresh);
   else if (a === 'link') void call('link', { name: v });
   else if (a === 'story') { void call('story'); void getCurrentWindow().close(); }
   else if (a === 'quit') void call('quit');

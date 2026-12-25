@@ -40,7 +40,7 @@ Red means recording or removing. It is never decoration.
 ## Shortcuts
 
 - With the panel open, shortcuts use ⌘. A single letter never does anything.
-- Three work from every app: ⌃⌥B, ⌃⌥R and, when the clipboard is on, ⌃⌥V. They can be changed, and so can the keys of the panel.
+- Three work from every app: ⌃⌥B, ⌃⌥R and ⌃⌥V. They can be changed, and so can the keys of the panel.
 - The clipboard tab is the one place for typing. There every letter goes to the search.
 - Return presses the main button, Esc backs out, Space plays.
 - The label on a button and the key that works come from the same value, so they cannot disagree.

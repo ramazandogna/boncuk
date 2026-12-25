@@ -24,6 +24,7 @@ use objc2_foundation::NSString;
 use objc2_quartz_core::{CALayer, CAShapeLayer, kCAGravityResizeAspectFill, kCALineCapRound};
 
 use crate::ffi::Shared;
+use crate::ffi::url;
 use crate::view::{Desk, Input, Panel, TouchView, at_once, rect, set_image, svg};
 use crate::{Result, media, picture};
 
@@ -786,7 +787,6 @@ pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool) -> Option<PathBuf
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(false);
     panel.setAllowsMultipleSelection(false);
-    panel.setLevel(NSStatusWindowLevel + 4);
     let names: &[&str] = if only_pictures {
         &["public.image"]
     } else {
@@ -802,10 +802,43 @@ pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool) -> Option<PathBuf
     let types: Vec<_> =
         names.iter().filter_map(|n| objc2_uniform_type_identifiers::UTType::typeWithIdentifier(&NSString::from_str(n))).collect();
     panel.setAllowedContentTypes(&objc2_foundation::NSArray::from_retained_slice(&types));
-    #[allow(deprecated)] // The Open panel needs our app in front to take the keys.
-    NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
-    if panel.runModal() != NSModalResponseOK {
+    if !run(mtm, &panel) {
         return None;
     }
     Some(panel.URLs().firstObject()?.path()?.to_string().into())
+}
+
+/// A folder of the person's choice.
+pub fn choose_folder(mtm: MainThreadMarker, now: &Path, button: &str) -> Option<PathBuf> {
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseDirectories(true);
+    panel.setCanChooseFiles(false);
+    panel.setCanCreateDirectories(true);
+    panel.setPrompt(Some(&NSString::from_str(button)));
+    panel.setDirectoryURL(Some(&url(now)));
+    run(mtm, &panel).then(|| Some(panel.URLs().firstObject()?.path()?.to_string().into())).flatten()
+}
+
+/// Asks where a finished file should go. It starts at the place where the file is now.
+pub fn choose_place(mtm: MainThreadMarker, file: &Path, message: &str, button: &str) -> Option<PathBuf> {
+    let panel = NSSavePanel::savePanel(mtm);
+    panel.setMessage(Some(&NSString::from_str(message)));
+    panel.setPrompt(Some(&NSString::from_str(button)));
+    panel.setCanCreateDirectories(true);
+    if let (Some(folder), Some(name)) = (file.parent(), file.file_name()) {
+        panel.setDirectoryURL(Some(&url(folder)));
+        panel.setNameFieldStringValue(&NSString::from_str(&name.to_string_lossy()));
+    }
+    let extension = file.extension()?.to_string_lossy().into_owned();
+    if let Some(kind) = objc2_uniform_type_identifiers::UTType::typeWithFilenameExtension(&NSString::from_str(&extension)) {
+        panel.setAllowedContentTypes(&objc2_foundation::NSArray::from_retained_slice(&[kind]));
+    }
+    run(mtm, &panel).then(|| Some(panel.URL()?.path()?.to_string().into())).flatten()
+}
+
+fn run(mtm: MainThreadMarker, panel: &NSSavePanel) -> bool {
+    panel.setLevel(NSStatusWindowLevel + 4);
+    #[allow(deprecated)] // The panel needs our app in front to take the keys.
+    NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
+    panel.runModal() == NSModalResponseOK
 }
