@@ -10,16 +10,17 @@ use objc2::runtime::AnyObject;
 use objc2_av_foundation::*;
 use objc2_avf_audio::{
     AVFormatIDKey, AVLinearPCMBitDepthKey, AVLinearPCMIsBigEndianKey, AVLinearPCMIsFloatKey, AVLinearPCMIsNonInterleaved,
+    AVNumberOfChannelsKey, AVSampleRateKey,
 };
-use objc2_core_audio_types::kAudioFormatLinearPCM;
-use objc2_core_media::{CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetDimensions};
+use objc2_core_audio_types::{kAudioFormatLinearPCM, kAudioFormatMPEG4AAC};
+use objc2_core_media::{CMFormatDescription, CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetDimensions};
 use objc2_core_video::*;
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
-use crate::ffi::settings;
-use crate::media::{Input, Output, SampleRef, aac, asset, describe, format_hint, move_file, sound, track, video};
+use crate::ffi::{Shared, settings};
+use crate::media::{Input, Output, SampleRef, aac, asset, describe, format_hint, move_file, sound, track, tracks, video};
 use crate::picture;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +39,8 @@ const QUALITIES: [f64; 7] = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 /// A copy must be at least this much smaller to be worth a second file.
 const WORTH_IT: f64 = 0.9;
 const SAMPLES: usize = 3;
+/// What a writer that was told to stop answers.
+pub const STOPPED: &str = "stopped";
 
 fn target(level: Level) -> f64 {
     match level {
@@ -133,16 +136,44 @@ impl Plan {
 
 // Video
 
-struct Source {
+/// What a copy of a video is made with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Recipe {
+    pub width: usize,
+    pub height: usize,
+    pub old_codec: bool,
+    pub rate: Rate,
+    /// The most frames in a second, when it is less than the file has.
+    pub frames: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Rate {
+    /// From 0 to 1. The size follows from what is in the picture.
+    Quality(f64),
+    /// Bits a second, on average.
+    Bits(f64),
+}
+
+/// What happens to the sound of a video.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Voice {
+    /// Copied as it is stored, when an mp4 can hold it.
+    Copy,
+    Bits(u32),
+    None,
+}
+
+pub(crate) struct Source {
     asset: Retained<AVURLAsset>,
     track: Retained<AVAssetTrack>,
-    width: usize,
-    height: usize,
-    deep: bool,
+    pub width: usize,
+    pub height: usize,
+    pub deep: bool,
 }
 
 impl Source {
-    fn open(path: &Path) -> Result<Self> {
+    pub fn open(path: &Path) -> Result<Self> {
         let asset = asset(path);
         let track = track(&asset, video()).ok_or("the file has no picture")?;
         let format = format_hint(&track).ok_or("the picture has no format")?;
@@ -180,21 +211,27 @@ impl Source {
         Ok(seconds)
     }
 
-    fn encoder(&self, level: Level, quality: f64) -> Retained<AVAssetWriterInput> {
-        let scale = if level == Level::Share { 0.75 } else { 1.0 };
+    fn recipe(&self, level: Level, quality: f64) -> Recipe {
+        let (scale, frames) = if level == Level::Share { (0.75, Some(30.0)) } else { (1.0, None) };
         let even = |v: usize| (v as f64 * scale / 2.0).round() as usize * 2;
+        Recipe { width: even(self.width), height: even(self.height), old_codec: false, rate: Rate::Quality(quality), frames }
+    }
+
+    fn encoder(&self, recipe: &Recipe) -> Retained<AVAssetWriterInput> {
         unsafe {
-            let codec: &AnyObject = AVVideoCodecTypeHEVC.unwrap();
-            let compression = settings(&[
-                (AVVideoQualityKey.unwrap(), &NSNumber::new_f64(quality)),
-                (AVVideoMaxKeyFrameIntervalDurationKey.unwrap(), &NSNumber::new_f64(4.0)),
-            ]);
+            let codec: &AnyObject = if recipe.old_codec { AVVideoCodecTypeH264.unwrap() } else { AVVideoCodecTypeHEVC.unwrap() };
+            let rate = match recipe.rate {
+                Rate::Quality(quality) => (AVVideoQualityKey.unwrap(), NSNumber::new_f64(quality)),
+                Rate::Bits(bits) => (AVVideoAverageBitRateKey.unwrap(), NSNumber::new_f64(bits.round())),
+            };
+            let compression =
+                settings(&[(rate.0, &rate.1), (AVVideoMaxKeyFrameIntervalDurationKey.unwrap(), &NSNumber::new_f64(4.0))]);
             let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(
                 video(),
                 Some(&settings(&[
                     (AVVideoCodecKey.unwrap(), codec),
-                    (AVVideoWidthKey.unwrap(), &NSNumber::new_usize(even(self.width))),
-                    (AVVideoHeightKey.unwrap(), &NSNumber::new_usize(even(self.height))),
+                    (AVVideoWidthKey.unwrap(), &NSNumber::new_usize(recipe.width)),
+                    (AVVideoHeightKey.unwrap(), &NSNumber::new_usize(recipe.height)),
                     (AVVideoCompressionPropertiesKey.unwrap(), &compression),
                 ])),
             );
@@ -203,14 +240,15 @@ impl Source {
         }
     }
 
-    /// Encodes one second into `scratch`. Returns its size and the similarity of its worst frame.
-    fn try_out(&self, start: f64, level: Level, quality: f64, scratch: &Path) -> Result<(u64, f64)> {
+    /// Encodes one second into `scratch`. Returns its size and, when the size of the
+    /// picture allows it, the similarity of its worst frame.
+    pub fn try_out(&self, start: f64, recipe: &Recipe, look: bool, scratch: &Path) -> Result<(u64, f64)> {
         let _ = std::fs::remove_file(scratch);
         let output = Output::create(scratch, unsafe { AVFileTypeMPEG4 }.unwrap())?;
-        let encoder = output.add(self.encoder(level, quality))?;
+        let encoder = output.add(self.encoder(recipe))?;
         let input = Input::open(&self.asset, &self.track, Some(&self.decoded()), Some((start, 1.0)))?;
         output.start_at(start)?;
-        let mut pace = Pace::new(level);
+        let mut pace = Pace::new(recipe.frames);
         output.feed(&encoder.0, || pace.next(&input))?;
         output.finish()?;
         let small = Source::open(scratch)?;
@@ -219,7 +257,7 @@ impl Source {
         let first = Input::open(&small.asset, &small.track, None, None)?.next()?;
         let first = first.map_or(0, |s| unsafe { s.total_sample_size() } as u64);
         let bytes = small.weight()?.iter().sum::<u64>() - first * 3 / 4;
-        if level == Level::Share {
+        if !look {
             return Ok((bytes, 1.0));
         }
         let before = Input::open(&self.asset, &self.track, Some(&self.decoded()), Some((start, 1.0)))?;
@@ -265,7 +303,10 @@ fn plan_video(path: &Path) -> Result<([Option<u64>; 3], [f64; 3])> {
                 .iter()
                 .map(|second| {
                     let scratch = folder.join(format!("{second}.mp4"));
-                    threads.spawn(move || Source::open(path)?.try_out(*second as f64, level, quality, &scratch))
+                    threads.spawn(move || {
+                        let source = Source::open(path)?;
+                        source.try_out(*second as f64, &source.recipe(level, quality), level != Level::Share, &scratch)
+                    })
                 })
                 .collect();
             running.into_iter().map(|t| t.join().map_err(|_| "measuring failed".to_string())?).collect::<Result<Vec<_>>>()
@@ -303,15 +344,15 @@ fn plan_video(path: &Path) -> Result<([Option<u64>; 3], [f64; 3])> {
     result
 }
 
-/// Leaves out frames above 30 a second in the sharing level.
+/// Leaves out frames above so many a second.
 struct Pace {
     next: Option<f64>,
-    limit: bool,
+    most: Option<f64>,
 }
 
 impl Pace {
-    fn new(level: Level) -> Self {
-        Self { next: None, limit: level == Level::Share }
+    fn new(most: Option<f64>) -> Self {
+        Self { next: None, most }
     }
 
     fn next(&mut self, input: &Input) -> Result<Option<SampleRef>> {
@@ -321,11 +362,11 @@ impl Pace {
                 continue;
             }
             let time = unsafe { sample.presentation_time_stamp().seconds() };
-            if self.limit {
+            if let Some(most) = self.most {
                 if self.next.is_some_and(|next| time < next - 0.004) {
                     continue;
                 }
-                self.next = Some(self.next.unwrap_or(time).max(time - 1.0 / 30.0) + 1.0 / 30.0);
+                self.next = Some(self.next.unwrap_or(time).max(time - 1.0 / most) + 1.0 / most);
             }
             return Ok(Some(SampleRef::Read(sample)));
         }
@@ -334,44 +375,77 @@ impl Pace {
 }
 
 fn shrink_video(path: &Path, level: Level, quality: f64, out: &Path, progress: &(impl Fn(f64) + Sync)) -> Result<()> {
+    let recipe = Source::open(path)?.recipe(level, quality);
+    write_video(path, &recipe, Voice::Copy, out, &|done| {
+        progress(done);
+        true
+    })
+}
+
+/// The sounds of a video on their way into its copy.
+fn voices(asset: &AVAsset, voice: Voice, output: &Output) -> Result<Vec<(Input, Shared<Retained<AVAssetWriterInput>>)>> {
+    let all: Vec<_> = tracks(asset, sound()).iter().collect();
+    if all.is_empty() || voice == Voice::None {
+        return Ok(Vec::new());
+    }
+    let hints: Vec<_> = all.iter().map(|t| format_hint(t)).collect();
+    let is_aac = |hint: &Option<_>| {
+        hint.as_ref().is_some_and(|h: &Retained<CMFormatDescription>| unsafe { h.media_sub_type() } == kAudioFormatMPEG4AAC)
+    };
+    if voice == Voice::Copy && hints.iter().all(is_aac) {
+        let copy = |(track, hint): (&Retained<AVAssetTrack>, &Option<Retained<CMFormatDescription>>)| {
+            let input = unsafe {
+                AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings_sourceFormatHint(sound(), None, hint.as_deref())
+            };
+            Ok((Input::open(asset, track, None, None)?, output.add(input)?))
+        };
+        return all.iter().zip(&hints).map(copy).collect();
+    }
+    let bits = if let Voice::Bits(bits) = voice { bits } else { 192_000 };
+    let channels = if bits < 96_000 { 1 } else { 2 };
+    let input =
+        unsafe { AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(sound(), Some(&aac(48_000, channels, bits))) };
+    Ok(vec![(Input::mixed(asset, channels)?, output.add(input)?)])
+}
+
+/// Writes the copy. It ends with an error as soon as `progress` answers `false`.
+pub(crate) fn write_video(
+    path: &Path,
+    recipe: &Recipe,
+    voice: Voice,
+    out: &Path,
+    progress: &(impl Fn(f64) -> bool + Sync),
+) -> Result<()> {
     let source = Source::open(path)?;
     let seconds = describe(path)?.seconds.max(0.001);
     let output = Output::create(out, unsafe { AVFileTypeMPEG4 }.unwrap())?;
-    let picture = output.add(source.encoder(level, quality))?;
+    let picture = output.add(source.encoder(recipe))?;
     let frames = Input::open(&source.asset, &source.track, Some(&source.decoded()), None)?;
-    let sound = match track(&source.asset, sound()) {
-        Some(track) => {
-            let hint = format_hint(&track);
-            let input = unsafe {
-                AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings_sourceFormatHint(
-                    self::sound(),
-                    None,
-                    hint.as_deref(),
-                )
-            };
-            // The sound is copied as it is stored.
-            Some((Input::open(&source.asset, &track, None, None)?, output.add(input)?))
-        }
-        None => None,
-    };
+    let sounds = voices(&source.asset, voice, &output)?;
     output.start()?;
     let output = &output;
     std::thread::scope(|threads| {
-        let sound = sound.map(|(source, input)| {
-            threads.spawn(move || {
-                let input = input;
-                output.feed(&input.0, || Ok(source.next()?.map(SampleRef::Read)))
+        let sounds: Vec<_> = sounds
+            .into_iter()
+            .map(|(source, input)| {
+                threads.spawn(move || {
+                    let input = input;
+                    output.feed(&input.0, || Ok(source.next()?.map(SampleRef::Read)))
+                })
             })
-        });
-        let mut pace = Pace::new(level);
+            .collect();
+        let mut pace = Pace::new(recipe.frames);
         output.feed(&picture.0, || {
             let sample = pace.next(&frames)?;
             if let Some(sample) = &sample {
-                progress((unsafe { sample.get().presentation_time_stamp().seconds() } / seconds).clamp(0.0, 1.0));
+                let done = (unsafe { sample.get().presentation_time_stamp().seconds() } / seconds).clamp(0.0, 1.0);
+                if !progress(done) {
+                    return Err(STOPPED.into());
+                }
             }
             Ok(sample)
         })?;
-        sound.map_or(Ok(()), |t| t.join().map_err(|_| "writing failed")?)
+        sounds.into_iter().try_for_each(|t| t.join().map_err(|_| "writing failed")?)
     })?;
     output.finish()?;
     let made = describe(out)?.seconds;
@@ -428,35 +502,56 @@ fn bit_rate(level: Level) -> u32 {
     }
 }
 
-pub(crate) fn decoded_sound() -> Retained<NSDictionary<NSString, AnyObject>> {
+/// Unpacked samples, as the file has them or with so many channels at 48 kHz.
+pub(crate) fn decoded_sound(channels: Option<u16>) -> Retained<NSDictionary<NSString, AnyObject>> {
+    let (format, bits) = (NSNumber::new_u32(kAudioFormatLinearPCM), NSNumber::new_u32(32));
+    let (yes, no) = (NSNumber::new_bool(true), NSNumber::new_bool(false));
+    let (rate, count) = (NSNumber::new_u32(48_000), channels.map(NSNumber::new_u16));
     unsafe {
-        settings(&[
-            (AVFormatIDKey.unwrap(), &NSNumber::new_u32(kAudioFormatLinearPCM)),
-            (AVLinearPCMBitDepthKey.unwrap(), &NSNumber::new_u32(32)),
-            (AVLinearPCMIsFloatKey.unwrap(), &NSNumber::new_bool(true)),
+        let mut wanted: Vec<(&NSString, &AnyObject)> = vec![
+            (AVFormatIDKey.unwrap(), &format),
+            (AVLinearPCMBitDepthKey.unwrap(), &bits),
+            (AVLinearPCMIsFloatKey.unwrap(), &yes),
             // Without this an AIFF file keeps its own order, and turns into noise.
-            (AVLinearPCMIsBigEndianKey.unwrap(), &NSNumber::new_bool(false)),
-            (AVLinearPCMIsNonInterleaved.unwrap(), &NSNumber::new_bool(false)),
-        ])
+            (AVLinearPCMIsBigEndianKey.unwrap(), &no),
+            (AVLinearPCMIsNonInterleaved.unwrap(), &no),
+        ];
+        if let Some(count) = &count {
+            wanted.extend([(AVSampleRateKey.unwrap(), &*rate as &AnyObject), (AVNumberOfChannelsKey.unwrap(), count)]);
+        }
+        settings(&wanted)
     }
 }
 
 fn shrink_sound(path: &Path, level: Level, out: &Path, progress: &impl Fn(f64)) -> Result<()> {
+    // One channel at this rate is as good as two at half of it, and speech is one.
+    let rate = if level == Level::Share { 24_000 } else { 48_000 };
+    write_sound(path, &aac(rate, 1, bit_rate(level)), out, &|done| {
+        progress(done);
+        true
+    })
+}
+
+pub(crate) fn write_sound(
+    path: &Path,
+    format: &NSDictionary<NSString, AnyObject>,
+    out: &Path,
+    progress: &impl Fn(f64) -> bool,
+) -> Result<()> {
     let seconds = describe(path)?.seconds.max(0.001);
     let asset = asset(path);
     let track = track(&asset, sound()).ok_or("the file has no sound")?;
     let output = Output::create(out, unsafe { AVFileTypeAppleM4A }.unwrap())?;
-    // One channel at this rate is as good as two at half of it, and speech is one.
-    let rate = if level == Level::Share { 24_000 } else { 48_000 };
-    let input = output.add(unsafe {
-        AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(sound(), Some(&aac(rate, 1, bit_rate(level))))
-    })?;
-    let source = Input::open(&asset, &track, Some(&decoded_sound()), None)?;
+    let input = output.add(unsafe { AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(sound(), Some(format)) })?;
+    let source = Input::open(&asset, &track, Some(&decoded_sound(None)), None)?;
     output.start()?;
     output.feed(&input.0, || {
         let sample = source.next()?;
         if let Some(sample) = &sample {
-            progress((unsafe { sample.presentation_time_stamp().seconds() } / seconds).clamp(0.0, 1.0));
+            let done = (unsafe { sample.presentation_time_stamp().seconds() } / seconds).clamp(0.0, 1.0);
+            if !progress(done) {
+                return Err(STOPPED.into());
+            }
         }
         Ok(sample.map(SampleRef::Read))
     })?;

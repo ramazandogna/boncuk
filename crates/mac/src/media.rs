@@ -9,7 +9,7 @@ use objc2_av_foundation::*;
 use objc2_avf_audio::{AVEncoderBitRateKey, AVFormatIDKey, AVNumberOfChannelsKey, AVSampleRateKey};
 use objc2_core_audio_types::kAudioFormatMPEG4AAC;
 use objc2_core_media::{CMFormatDescription, CMSampleBuffer, CMTime, kCMTimeZero};
-use objc2_foundation::NSNumber;
+use objc2_foundation::{NSArray, NSNumber};
 
 use crate::Result;
 use crate::ffi::{Shared, pcm_format, pcm_sample, settings, text, url, wait};
@@ -28,8 +28,12 @@ pub(crate) fn asset(path: &Path) -> Retained<AVURLAsset> {
 }
 
 #[allow(deprecated)] // The new calls answer later; here the file is local and we wait anyway.
+pub(crate) fn tracks(asset: &AVAsset, kind: &AVMediaType) -> Retained<NSArray<AVAssetTrack>> {
+    unsafe { asset.tracksWithMediaType(kind) }
+}
+
 pub(crate) fn track(asset: &AVAsset, kind: &AVMediaType) -> Option<Retained<AVAssetTrack>> {
-    unsafe { asset.tracksWithMediaType(kind) }.firstObject()
+    tracks(asset, kind).firstObject()
 }
 
 pub(crate) fn video() -> &'static AVMediaType {
@@ -115,8 +119,8 @@ impl Output {
 
     /// Feeds one input until `next` has no more. Waits when the writer is full.
     pub fn feed(&self, input: &AVAssetWriterInput, mut next: impl FnMut() -> Result<Option<SampleRef>>) -> Result<()> {
-        loop {
-            let more = autoreleasepool(|_| {
+        let step = |next: &mut dyn FnMut() -> Result<Option<SampleRef>>| {
+            autoreleasepool(|_| {
                 while !unsafe { input.isReadyForMoreMediaData() } {
                     if unsafe { self.writer.0.status() } != AVAssetWriterStatus::Writing {
                         return Err(self.error());
@@ -125,10 +129,20 @@ impl Output {
                 }
                 let Some(sample) = next()? else { return Ok(false) };
                 if unsafe { input.appendSampleBuffer(sample.get()) } { Ok(true) } else { Err(self.error()) }
-            })?;
-            if !more {
-                unsafe { input.markAsFinished() };
-                return Ok(());
+            })
+        };
+        loop {
+            match step(&mut next) {
+                Ok(true) => {}
+                Ok(false) => {
+                    unsafe { input.markAsFinished() };
+                    return Ok(());
+                }
+                Err(e) => {
+                    // The other input waits for this one, and would wait for ever.
+                    unsafe { self.writer.0.cancelWriting() };
+                    return Err(e);
+                }
             }
         }
     }
@@ -162,7 +176,7 @@ impl SampleRef {
 /// Reads one track, as it is stored when `decode` is `None`.
 pub(crate) struct Input {
     reader: Shared<Retained<AVAssetReader>>,
-    output: Shared<Retained<AVAssetReaderTrackOutput>>,
+    output: Shared<Retained<AVAssetReaderOutput>>,
 }
 
 impl Input {
@@ -172,9 +186,24 @@ impl Input {
         decode: Option<&objc2_foundation::NSDictionary<objc2_foundation::NSString, objc2::runtime::AnyObject>>,
         range: Option<(f64, f64)>,
     ) -> Result<Self> {
+        let output = unsafe { AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(track, decode) };
+        Self::read(asset, output.into_super(), range)
+    }
+
+    /// Every sound of the file as one, unpacked.
+    pub fn mixed(asset: &AVAsset, channels: u16) -> Result<Self> {
+        let output = unsafe {
+            AVAssetReaderAudioMixOutput::assetReaderAudioMixOutputWithAudioTracks_audioSettings(
+                &tracks(asset, sound()),
+                Some(&crate::shrink::decoded_sound(Some(channels))),
+            )
+        };
+        Self::read(asset, output.into_super(), None)
+    }
+
+    fn read(asset: &AVAsset, output: Retained<AVAssetReaderOutput>, range: Option<(f64, f64)>) -> Result<Self> {
         unsafe {
             let reader = AVAssetReader::assetReaderWithAsset_error(asset).map_err(|e| text(&e))?;
-            let output = AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(track, decode);
             output.setAlwaysCopiesSampleData(false);
             if let Some((start, length)) = range {
                 let time = |s| CMTime::with_seconds(s, 60_000);
@@ -290,7 +319,7 @@ pub fn move_file(from: &Path, to: &Path) -> Result<()> {
 fn each_sound(path: &Path, mut each: impl FnMut(&[f32], boncuk_core::wav::Format) -> Result<()>) -> Result<()> {
     let asset = asset(path);
     let track = track(&asset, sound()).ok_or("the file has no sound")?;
-    let input = Input::open(&asset, &track, Some(&crate::shrink::decoded_sound()), None)?;
+    let input = Input::open(&asset, &track, Some(&crate::shrink::decoded_sound(None)), None)?;
     while let Some(sample) = autoreleasepool(|_| input.next())? {
         if let Some((samples, format)) = crate::ffi::pcm_of(&sample) {
             each(&samples, format)?;
