@@ -2,6 +2,7 @@ import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type 
 import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, logo, type Eye, type Icon } from './icons';
 import { complete, permit, permits } from './permits';
+import { awaitsFile, hover, progress, renderActions, renderPage, setUp, take as takeFile } from './render';
 import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
 
 /** Bars of the waveform for each second. The same number is in the core. */
@@ -11,7 +12,7 @@ const BACK = 10 * RATE;
 /** A short take does not fill the whole width. */
 const LEAST = 72;
 
-type Tab = 'screen' | 'voice' | 'library' | 'clipboard';
+type Tab = 'screen' | 'voice' | 'library' | 'render' | 'clipboard';
 type Mode = 'end' | 'over' | 'again';
 
 const page = document.getElementById('page')!;
@@ -59,13 +60,13 @@ const cancelButton = () => `<button class="pl" data-a="cancel" ${keyed('Escape')
 const startButton = () => `<button class="pl d" data-a="confirm" ${keyed('Enter')}>${w('start')} ${hint('Enter')}</button>`;
 
 const nav = (off = false) => `<div class="nv"${off ? ' inert style="opacity:.4"' : ''}><div class="sr gl" data-glass role="group"><i class="on"></i>${
-  (['screen', 'voice', 'library', 'clipboard'] as const).map((t, i) =>
+  (['screen', 'voice', 'library', 'render', 'clipboard'] as const).map((t, i) =>
     `<button data-a="tab" data-v="${t}" ${keyed(`⌘+${i + 1}`)} aria-pressed="${tab === t}">${w(t)}</button>`).join('')
 }</div><div class="sr one gl" data-glass><button data-a="settings" ${keyed('⌘+,')} aria-label="${w('settings')}">${icon('settings')}</button></div></div>`;
 
 /** The settings that belong to each tab. */
 const SETTINGS: Record<Tab, [section: Section, word: Word]> = {
-  screen: ['screenSettings', 'toScreenSettings'], voice: ['voiceSettings', 'toVoiceSettings'], library: ['general', 'toLibrarySettings'], clipboard: ['clipboard', 'toClipboardSettings'],
+  screen: ['screenSettings', 'toScreenSettings'], voice: ['voiceSettings', 'toVoiceSettings'], library: ['general', 'toLibrarySettings'], render: ['general', 'toLibrarySettings'], clipboard: ['clipboard', 'toClipboardSettings'],
 };
 
 const footer = () => phase() === 'confirming' ? '' :
@@ -210,7 +211,7 @@ function thumb(entry: Entry) {
     void thumbnail(entry.path).then(url => {
       if (!url) return;
       thumbs.set(entry.path, url);
-      if (tab === 'library') render();
+      if (tab === 'library' || tab === 'render') render();
     });
   }
   return `<span class="th">${icon(entry.media === 'picture' ? 'picture' : 'screen')}</span>`;
@@ -269,11 +270,21 @@ function render() {
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
-  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, clipboard: clipboardPage }[tab]()}</div>`;
+  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, render: () => card(renderPage(app, list), 'rn'), clipboard: clipboardPage }[tab]()}</div>`;
   draw(page, content + (story === null && !asksPermits() ? news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
   glide();
   measure();
+  tellAwaiting();
+}
+
+/** While there is a place to drop a file on, a click in Finder does not close the panel. */
+let awaiting = false;
+function tellAwaiting() {
+  const wanted = tab === 'render' && awaitsFile(app);
+  if (wanted === awaiting) return;
+  awaiting = wanted;
+  void call('await_file', { on: wanted });
 }
 
 /** The mark under the tabs slides to its new place, and the page comes in from that side. */
@@ -454,18 +465,19 @@ let asked = 0;
 const kindNow = (): Kind => tab === 'voice' ? 'voice' : 'screen';
 
 function record() {
-  if (tab === 'library' || tab === 'clipboard') { tab = 'screen'; render(); }
+  if (tab !== 'screen' && tab !== 'voice') { tab = 'screen'; render(); }
   page.querySelector<HTMLElement>('.eye')?.click();
 }
 
 const actions: Record<string, (value: string) => unknown> = {
+  ...renderActions,
   tab(value) {
     if (value === tab) return;
     hush();
     if (phase() === 'confirming') void call('cancel');
     tab = value as Tab;
     sound('sec');
-    if (tab === 'library') void loadLibrary();
+    if (tab === 'library' || (tab === 'render' && app.permissions.documents === 'granted')) void loadLibrary();
     meter();
     render();
   },
@@ -577,9 +589,21 @@ async function loadLibrary() {
 }
 
 export async function start() {
+  setUp({ thumb, render, say }, page);
   on('changed', () => void refresh());
   on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); });
-  on('library', () => { if (tab === 'library') void loadLibrary(); });
+  on('library', () => { if (tab === 'library' || tab === 'render') void loadLibrary(); });
+  on('rendering', progress);
+  on('tauri://drag-enter', ({ paths }) => hover(paths.length > 0));
+  on('tauri://drag-leave', () => hover(false));
+  on('tauri://drag-drop', ({ paths }) => {
+    hover(false);
+    // A copy that is being written, or a recording, has the panel for itself.
+    if (!paths.length || phase() !== 'idle' || app.render?.state.name === 'working') return;
+    if (app.render) void call('cancel_render');
+    if (tab !== 'render') actions.tab('render');
+    void takeFile(paths[0]);
+  });
   on('record', record);
   on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
   on('story', () => { story = 0; render(); });

@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use boncuk_core::library::Media;
 use boncuk_core::phase::Kind;
@@ -9,6 +10,7 @@ use boncuk_core::settings::{CaptionLanguage, write_atomically};
 use boncuk_mac::captions::{self, Line};
 use boncuk_mac::host::Pane;
 use boncuk_mac::microphone::{self, Device};
+use boncuk_mac::render::{Choice, Guess};
 use boncuk_mac::shrink::{Level, Plan};
 use boncuk_mac::system::Permission;
 use boncuk_mac::{media, picture, system};
@@ -63,6 +65,12 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         waveform,
         plan,
         shrink,
+        choose_media,
+        media_file,
+        await_file,
+        render_guess,
+        render,
+        cancel_render,
         write_captions,
         position,
         set_position,
@@ -307,6 +315,44 @@ fn shrink(app: Shared, path: PathBuf, level: Level) -> Answer<Option<Entry>> {
     app.sound("bitti", 1.0);
     let _ = app.handle.emit("library", ());
     app.library.describe(&made).map(Some)
+}
+
+/// The file for a new copy. Nothing when the person changed their mind.
+#[tauri::command(async)]
+fn choose_media(app: Shared) -> Answer<Option<Entry>> {
+    let chosen = ask_stage(&app.handle, |stage| stage.choose_file(false)).flatten();
+    chosen.map(|path| media_file(app, path)).transpose()
+}
+
+#[tauri::command(async)]
+fn media_file(app: Shared, path: PathBuf) -> Answer<Entry> {
+    match app.library.describe(&path)? {
+        entry if entry.media == Media::Picture => Err("a picture cannot be rendered".into()),
+        entry => Ok(entry),
+    }
+}
+
+/// The page shows a place to drop a file on.
+#[tauri::command(async)]
+fn await_file(app: Shared, on: bool) {
+    app.awaits_file.store(on, Ordering::Relaxed);
+}
+
+#[tauri::command(async)]
+fn render_guess(app: Shared, path: PathBuf, choice: Choice) -> Answer<Guess> {
+    app.guess_render(&path, choice)
+}
+
+#[tauri::command(async)]
+fn render(app: Shared, path: PathBuf, choice: Choice) -> Answer {
+    app.start_render(path, choice)
+}
+
+/// Stops the copy that is being written, or puts the last one away.
+#[tauri::command(async)]
+fn cancel_render(app: Shared) {
+    app.cancel_render();
+    app.changed();
 }
 
 #[tauri::command(async)]

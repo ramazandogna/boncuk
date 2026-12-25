@@ -36,6 +36,7 @@ export const isWord = (text: string): text is Word => text in en;
 const locale = () => tongue === 'ar' ? 'ar-u-nu-latn' : tongue;
 export const decimal = (value: number, digits = 1) =>
   value.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const percent = (part: number) => part.toLocaleString(locale(), { style: 'percent' });
 export const lower = (text: string) => text.toLocaleLowerCase(tongue);
 
 

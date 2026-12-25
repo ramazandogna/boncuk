@@ -32,6 +32,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::library::{self, Library};
+use crate::render;
 use crate::stage::{Stage, ask_stage, on_stage};
 use crate::update;
 use crate::voice::{Desk, Speaking};
@@ -62,6 +63,9 @@ pub struct App {
     /// Ending, or making room for a new version. Nothing can be started any more.
     pub(crate) quitting: AtomicBool,
     pub(crate) update: Mutex<update::State>,
+    pub(crate) render: render::Desk,
+    /// The panel waits for a file from Finder, so a click there does not close it.
+    pub(crate) awaits_file: AtomicBool,
     clips: Mutex<Clips>,
     /// The count of the clipboard after Boncuk itself wrote to it.
     own_copy: AtomicIsize,
@@ -131,6 +135,7 @@ pub struct Snapshot {
     version: String,
     waiting: Option<&'static str>,
     update: Option<update::View>,
+    render: Option<render::Job>,
     /// Sound and video open in Boncuk when they are double-clicked.
     is_default: bool,
     /// There is a page where people can buy a coffee.
@@ -252,6 +257,8 @@ impl App {
             aside: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
             update: Mutex::default(),
+            render: render::Desk::default(),
+            awaits_file: AtomicBool::new(false),
             own_copy: AtomicIsize::new(-1),
         });
         tauri.manage(app.clone());
@@ -436,7 +443,7 @@ impl App {
     /// Lets nothing start any more. `false` when something is being recorded.
     pub fn close_for_update(&self) -> bool {
         let inner = self.lock();
-        let free = !inner.phase.is_busy();
+        let free = !inner.phase.is_busy() && !self.render.is_working();
         self.quitting.store(free, Ordering::Relaxed);
         free
     }
@@ -476,6 +483,7 @@ impl App {
             version: self.handle.package_info().version.to_string(),
             waiting: inner.waiting.take(),
             update: self.update.lock().unwrap().view(),
+            render: self.render.job(),
             is_default: system::opens_media(),
             coffee: crate::commands::COFFEE.is_some(),
             permissions: Permissions {
@@ -501,7 +509,7 @@ impl App {
         let _ = self.handle.emit("notice", json!({ "name": name, "detail": detail }));
     }
 
-    fn library_changed(&self) {
+    pub(crate) fn library_changed(&self) {
         let _ = self.handle.emit("library", ());
     }
 
@@ -649,6 +657,7 @@ impl App {
         if self.lock().phase != Phase::Idle
             || self.asking.load(Ordering::Relaxed)
             || self.aside.load(Ordering::Relaxed)
+            || self.awaits_file.load(Ordering::Relaxed)
             || self.asks_permissions()
         {
             return;
@@ -1653,6 +1662,7 @@ impl App {
 
     /// The app is quitting. A recording is closed, and finished at the next start.
     pub fn close(&self) {
+        self.cancel_render();
         let recording = self.lock().recording.take();
         if let Some(recording) = recording
             && let Err(e) = recording.stop()

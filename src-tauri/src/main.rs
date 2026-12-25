@@ -3,6 +3,7 @@
 mod app;
 mod commands;
 mod library;
+mod render;
 mod stage;
 #[cfg(debug_assertions)]
 mod trial;

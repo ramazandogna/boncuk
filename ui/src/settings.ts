@@ -109,7 +109,7 @@ const pages: Record<Section, () => string> = {
     + line('clipboardShortcut', 'keysClipboard', keysName(app.settings.clipboardShortcut)) + warning()
     + `<div class="st"><span>${w('clipsClear')}<small>${w('clipsClearNote')}</small></span><button class="pl" data-a="clear">${w('throwAway')}</button></div>`,
   shortcuts: () => {
-    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', '␣  ⌃⌘F  ⌘C']];
+    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4  ⌘5'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', '␣  ⌃⌘F  ⌘C']];
     return `<small>${w('keysNote')}</small>${warning()}`
       + ANYWHERE.map(([key, word]) => line(key, word, keysName(app.settings[key]))).join('')
       + `<h4>${w('keysPanel')}</h4>` + PANEL.map(([key, word]) => line(key, word, hint(app.settings.keys[key]))).join('')

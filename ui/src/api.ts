@@ -80,6 +80,8 @@ export interface Snapshot {
   waiting: string | null;
   /** A newer Boncuk. `loading` is how much of it has arrived, in percent. */
   update: { version: string; loading: number | null } | null;
+  /** The copy that is being written, or the last one until it is put away. */
+  render: Job | null;
   isDefault: boolean;
   coffee: boolean;
   permissions: Record<Permission, Grant>;
@@ -97,6 +99,15 @@ export interface Entry {
   frameRate: number;
   created: number;
 }
+
+export type Goal = 'high' | 'balanced' | 'small' | 'mb100' | 'mb50' | 'mb25' | 'mb10';
+export type Codec = 'h265' | 'h264';
+export type RenderSound = 'same' | 'k256' | 'k128' | 'k64' | 'k32' | 'none';
+/** `null` lets the goal decide. */
+export interface RenderChoice { goal: Goal; resolution: Resolution | null; codec: Codec; frames: number | null; sound: RenderSound }
+/** `atMost` is a promise and not a guess. */
+export interface Guess { bytes: number; atMost: boolean; width: number; height: number; frameRate: number }
+export interface Job { source: Entry; state: { name: 'working'; done: number } | { name: 'done'; made: Entry } | { name: 'failed'; word: string } }
 
 export interface Plan { bytes: number; sizes: [number | null, number | null, number | null] }
 export interface Line { start: number; end: number; text: string }
@@ -118,6 +129,10 @@ interface Events {
   clipboard: null;
   level: number;
   progress: number;
+  rendering: number;
+  'tauri://drag-enter': { paths: string[] };
+  'tauri://drag-leave': null;
+  'tauri://drag-drop': { paths: string[] };
   key: string;
   notice: { name: string; detail: string };
   open: Entry;

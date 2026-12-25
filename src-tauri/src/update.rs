@@ -91,6 +91,9 @@ impl App {
         if self.is_busy() {
             return self.notice("updateBusy", "");
         }
+        if self.render.is_working() {
+            return self.notice("renderBusy", "");
+        }
         let update = {
             let mut state = self.update.lock().unwrap();
             let State::Ready(update) = std::mem::take(&mut *state) else { return };

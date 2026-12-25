@@ -12,8 +12,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use boncuk_mac::view::{flip, pretend_pointer};
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
-use objc2_foundation::{NSPoint, NSProcessInfo};
+use objc2::rc::Retained;
+use objc2::{AnyThread, DefinedClass, define_class, msg_send};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard, NSView};
+use objc2_foundation::{NSArray, NSObject, NSPoint, NSProcessInfo, NSString, NSURL};
 use tauri::Manager;
 
 use crate::app::App;
@@ -59,6 +61,16 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
         "clipboard" => app.open_clipboard(),
         "wait" => std::thread::sleep(Duration::from_millis(rest.parse().ok()?)),
         "drop" => app.open_player(rest.into()),
+        // fall <path>: a file from Finder comes over the panel and is let go
+        "fall" => {
+            let (tx, rx) = mpsc::channel();
+            let path = rest.to_owned();
+            let sent = app.handle.get_webview_window("panel")?.with_webview(move |web| {
+                let _ = tx.send(fall(unsafe { &*web.inner().cast::<NSView>() }, &path));
+            });
+            sent.ok()?;
+            return rx.recv_timeout(Duration::from_secs(5)).ok();
+        }
         // js <window> <expression>
         "js" => {
             let (label, code) = rest.split_once(' ')?;
@@ -98,6 +110,39 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
         _ => return None,
     }
     Some("ok".into())
+}
+
+define_class!(
+    /// As much of a drag as a web view asks for.
+    // SAFETY: NSObject may be subclassed, and there is no Drop.
+    #[unsafe(super(NSObject))]
+    #[ivars = Retained<NSPasteboard>]
+    struct Falling;
+
+    impl Falling {
+        #[unsafe(method_id(draggingPasteboard))]
+        fn pasteboard(&self) -> Retained<NSPasteboard> {
+            self.ivars().clone()
+        }
+
+        #[unsafe(method(draggingLocation))]
+        fn location(&self) -> NSPoint {
+            NSPoint::new(200.0, 200.0)
+        }
+    }
+);
+
+fn fall(web: &NSView, path: &str) -> String {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    board.clearContents();
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    let item: Retained<NSArray<_>> = NSArray::from_retained_slice(&[objc2::runtime::ProtocolObject::from_retained(url)]);
+    board.writeObjects(&item);
+    let drag: Retained<Falling> = unsafe { msg_send![super(Falling::alloc().set_ivars(board)), init] };
+    let (over, taken): (usize, bool) =
+        unsafe { (msg_send![web, draggingEntered: &*drag], msg_send![web, performDragOperation: &*drag]) };
+    let takes_files = web.registeredDraggedTypes().iter().any(|t| t.to_string().contains("file"));
+    format!("over {over} taken {taken} files {takes_files}")
 }
 
 fn windows(mtm: objc2::MainThreadMarker) -> String {
