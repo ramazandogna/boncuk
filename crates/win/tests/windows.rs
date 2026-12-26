@@ -128,6 +128,7 @@ fn a_recording_shows_what_it_should_and_can_be_made_smaller() {
         let frames = media::frames(&picture).unwrap();
         let gaps: Vec<_> = frames.windows(2).filter(|f| f[1].0 - f[0].0 > 0.1).map(|f| (f[0], f[1].0)).collect();
         println!("{} frames, the last {:?}, gaps {gaps:.2?}", frames.len(), frames.last());
+        assert!(frames.is_sorted_by(|a, b| a.0 < b.0), "the frames are not in their order");
         println!("the raw recording: {about:?}, {} bytes", std::fs::metadata(&picture).unwrap().len());
         assert!((3.0..5.2).contains(&about.seconds), "{about:?}");
         assert!(about.width >= 640 && about.height >= 360);

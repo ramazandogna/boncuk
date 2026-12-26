@@ -206,6 +206,9 @@ impl Coding {
                 Rate::Bits(_) => how.SetUINT32(&CODECAPI_AVEncCommonMeanBitRate, bits),
             }
             .map_err(text)?;
+            // Frames in the order in which they are shown. With others between them, the file
+            // takes a steady rate for granted, and a still screen lost up to a second.
+            how.SetUINT32(&CODECAPI_AVEncMPVDefaultBPictureCount, 0).map_err(text)?;
             how.SetUINT32(&CODECAPI_AVEncMPVGOPSize, (self.frames * self.whole_every).round().max(1.0) as u32).map_err(text)?;
             // Not every chip knows each of these wishes. All of them can write with a rate.
             output.add(&written, &given, Some(&how))
