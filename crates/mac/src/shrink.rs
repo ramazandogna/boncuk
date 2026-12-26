@@ -226,15 +226,24 @@ impl Source {
             };
             let compression =
                 settings(&[(rate.0, &rate.1), (AVVideoMaxKeyFrameIntervalDurationKey.unwrap(), &NSNumber::new_f64(4.0))]);
-            let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(
-                video(),
-                Some(&settings(&[
-                    (AVVideoCodecKey.unwrap(), codec),
-                    (AVVideoWidthKey.unwrap(), &NSNumber::new_usize(recipe.width)),
-                    (AVVideoHeightKey.unwrap(), &NSNumber::new_usize(recipe.height)),
-                    (AVVideoCompressionPropertiesKey.unwrap(), &compression),
-                ])),
-            );
+            let (width, height) = (NSNumber::new_usize(recipe.width), NSNumber::new_usize(recipe.height));
+            // Eight bits are too few for HDR, and players without HDR show it pale. So the
+            // older format gets ordinary colours, and macOS converts the picture to them.
+            let colors = settings(&[
+                (AVVideoColorPrimariesKey.unwrap(), AVVideoColorPrimaries_ITU_R_709_2.unwrap()),
+                (AVVideoTransferFunctionKey.unwrap(), AVVideoTransferFunction_ITU_R_709_2.unwrap()),
+                (AVVideoYCbCrMatrixKey.unwrap(), AVVideoYCbCrMatrix_ITU_R_709_2.unwrap()),
+            ]);
+            let mut wanted: Vec<(&NSString, &AnyObject)> = vec![
+                (AVVideoCodecKey.unwrap(), codec),
+                (AVVideoWidthKey.unwrap(), &width),
+                (AVVideoHeightKey.unwrap(), &height),
+                (AVVideoCompressionPropertiesKey.unwrap(), &compression),
+            ];
+            if recipe.old_codec && self.deep {
+                wanted.push((AVVideoColorPropertiesKey.unwrap(), &colors));
+            }
+            let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(video(), Some(&settings(&wanted)));
             input.setTransform(self.track.preferredTransform());
             input
         }
