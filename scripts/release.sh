@@ -3,7 +3,11 @@
 #   release.sh                     builds the app and packs it
 #   release.sh <app> <out> <url>   only packs an app that is already built, for trials
 #
-# The three files go into a release with the tag v<version>. The app looks for
+# Boncuk for Windows is built by .github/workflows/windows.yml. Put its installer,
+# Boncuk_<version>_x64-setup.exe, into the folder first (or name it in $BONCUK_EXE), and
+# it is signed with the same key and becomes part of latest.json.
+#
+# The files go into a release with the tag v<version>. The app looks for
 # latest.json in the newest release and installs the archive only when its signature
 # fits the public key in src-tauri/tauri.conf.json. The private key is
 # ~/.tauri/boncuk.key, or $BONCUK_KEY. It is never part of the repository, and without
@@ -38,13 +42,24 @@ COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$archive" -C "$(dirname "$app")" "
 # The version is part of what is signed: an old archive cannot be passed off as new.
 pnpm exec tauri signer sign -f "$key" -p "${BONCUK_KEY_PASSWORD:-}" --app-version "$version" "$out/$archive" > /dev/null
 signature=$(cat "$out/$archive.sig")
+setup="Boncuk_${version}_x64-setup.exe"
+if [ -n "${BONCUK_EXE:-}" ]; then cp "$BONCUK_EXE" "$out/$setup"; fi
+windows=""
+if [ -f "$out/$setup" ]; then
+  pnpm exec tauri signer sign -f "$key" -p "${BONCUK_KEY_PASSWORD:-}" --app-version "$version" "$out/$setup" > /dev/null
+  windows=",
+    \"windows-x86_64\": { \"signature\": \"$(cat "$out/$setup.sig")\", \"url\": \"$url/$setup\" }"
+  rm "$out/$setup.sig"
+else
+  echo "There is no $setup, so this release is for the Mac only." >&2
+fi
 cat > "$out/latest.json" <<JSON
 {
   "version": "$version",
   "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "platforms": {
     "darwin-aarch64": { "signature": "$signature", "url": "$url/$archive" },
-    "darwin-x86_64": { "signature": "$signature", "url": "$url/$archive" }
+    "darwin-x86_64": { "signature": "$signature", "url": "$url/$archive" }$windows
   }
 }
 JSON
