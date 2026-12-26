@@ -36,7 +36,7 @@ const granted = { screen: 'granted', microphone: 'granted', camera: 'granted', d
 const bars = Array.from({ length: 240 }, (_, i) => Math.abs(Math.sin(i * .31) * Math.sin(i * .07 + 1)) * .8 + .03);
 
 const entries = tr => [
-  { path: '/a.mp4', name: tr ? 'Sunum provası' : 'Talk rehearsal', media: 'video', bytes: 48e6, seconds: 134, width: 3456, height: 2234, frameRate: 60, created: 1 },
+  { path: '/a.mp4', name: tr ? 'Sunum provası' : 'Talk rehearsal', media: 'video', bytes: 1.2e9, seconds: 134, width: 3456, height: 2234, frameRate: 60, created: 1 },
   { path: '/b.m4a', name: tr ? 'Bölüm 4, anlatım' : 'Chapter 4, narration', media: 'sound', bytes: 1.9e6, seconds: 121, width: 0, height: 0, frameRate: 0, created: 1 },
   { path: '/c.png', name: tr ? 'Kapak' : 'Cover', media: 'picture', bytes: 8e5, seconds: 0, width: 1600, height: 900, frameRate: 0, created: 1 },
 ];
@@ -157,6 +157,19 @@ async function desktop(tongue, scheme) {
   await page.close();
 }
 
+/** The card of Boncuk on the home page of the website. */
+async function card() {
+  const page = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2.5 });
+  const bead = fs.readFileSync(path.join(root, 'design/icon/boncuk.svg')).toString('base64'), panel = fs.readFileSync(path.join(out, 'render-en-light.webp')).toString('base64');
+  await page.setContent(`<style>*{margin:0}body{width:640px;height:400px;overflow:hidden;position:relative;background:radial-gradient(360px 260px at 20% 0,#dbe8fb,transparent),radial-gradient(300px 240px at 100% 100%,#f7d9cd,transparent),#b9cbec}
+    i{position:absolute;left:157px;top:0;width:6px;height:128px;background:repeating-linear-gradient(35deg,#e5604d 0 5px,#a5241a 5px 8px)}
+    .bead{position:absolute;left:70px;top:112px;width:180px;filter:drop-shadow(0 18px 20px rgb(7 28 112/.35))}.panel{position:absolute;left:298px;top:26px;width:320px;filter:drop-shadow(0 20px 26px rgb(7 20 70/.22))}</style>
+    <i></i><img class="bead" src="data:image/svg+xml;base64,${bead}"><img class="panel" src="data:image/webp;base64,${panel}">`);
+  await page.waitForTimeout(200);
+  await toWebp(await page.screenshot(), path.join(site, 'src/assets/boncuk/card.webp'));
+  await page.close();
+}
+
 try {
   fs.mkdirSync(out, { recursive: true });
   const looks = ['tr', 'en'].flatMap(tongue => ['light', 'dark'].map(scheme => [tongue, scheme]));
@@ -164,6 +177,7 @@ try {
     for (const name of Object.keys(SCREENS)) await shoot(name, ...look);
     await desktop(...look);
   }));
+  if (site) await card();
   if (problems.length) throw new Error(problems.join('\n'));
 } finally {
   await browser.close();
