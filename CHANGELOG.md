@@ -8,7 +8,7 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
-## 0.2.0
+## 0.2.0 (27 December 2026)
 
 Boncuk for Windows 10 and 11, 64-bit, with the same bead, panel, player and files as on the Mac.
 

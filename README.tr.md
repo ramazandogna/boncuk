@@ -1,6 +1,6 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="Kırmızı ipte kobalt cam boncuk"></p>
 <h1 align="center">Boncuk</h1>
-<p align="center">Ekranınızın tepesine asılan küçük ekran ve ses kaydedici. Mac ve Windows için.</p>
+<p align="center">Ekranınızın tepesine asılan küçük, ücretsiz ve açık kaynak ekran ve ses kaydedici. Mac ve Windows için.</p>
 <p align="center"><b><a href="https://boncuk.ramazandogna.com">İndirin</a></b> · <a href="CHANGELOG.md">Hangi sürümde ne var</a> · <a href="README.md">English</a></p>
 
 <picture>
@@ -9,6 +9,9 @@
 </picture>
 
 Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu boncuk da çentikte, çentik yoksa ekranın tepesinde durur; siz isteyince ekranınıza bakar.
+
+<p align="center"><a href="https://boncuk.ramazandogna.com/tr/#film"><img src="design/film/cover.webp" alt="Boncuk’un filmini izleyin, 1 dakika 16 saniye"></a><br>
+<sub>76 saniyede Boncuk; İngilizce, sesli. <a href="design/film/boncuk-intro-en.mp4">Filmin dosyası</a></sub></p>
 
 - **Bir cümleyi yanlış söylediniz.** Seçip yeniden söyleyin. Düzenleme programı gerekmez.
 - **Dosya göndermek için çok büyük.** Boyutu söyleyin, o sığdırsın.

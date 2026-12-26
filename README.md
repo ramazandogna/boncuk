@@ -1,6 +1,6 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="A cobalt glass eye bead on a red cord"></p>
 <h1 align="center">Boncuk</h1>
-<p align="center">A small screen and voice recorder that hangs from the top of your screen. For Mac and Windows.</p>
+<p align="center">A small, free and open-source screen and voice recorder that hangs from the top of your screen. For Mac and Windows.</p>
 <p align="center"><b><a href="https://boncuk.ramazandogna.com">Download</a></b> · <a href="CHANGELOG.md">What is in each version</a> · <a href="README.tr.md">Türkçe</a></p>
 
 <picture>
@@ -9,6 +9,9 @@
 </picture>
 
 In Turkey, a *nazar boncuğu* is a glass eye that hangs in the place you treasure most and takes the bad look on itself. This one hangs from the notch, or from the top of a screen without one, and watches your screen when you ask it to.
+
+<p align="center"><a href="https://boncuk.ramazandogna.com/#film"><img src="design/film/cover.webp" alt="Watch the film about Boncuk, 1 minute 16 seconds"></a><br>
+<sub>Boncuk in 76 seconds, with sound. <a href="design/film/boncuk-intro-en.mp4">The film as a file</a></sub></p>
 
 - **You said a sentence wrong.** Select it and say it again. No editor needed.
 - **The file is too big to send.** Name a size and it gets there.
