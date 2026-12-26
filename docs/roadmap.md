@@ -68,6 +68,6 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [ ] Homebrew
 
 ## After 1.0
-- [ ] Windows. Capture, encoding, the bead, the clipboard and captions are macOS code in `crates/mac`; Windows needs its own crate for all of them
+- [ ] Windows (written in `crates/win` and compiled; not run on a Windows yet). Captions are missing there
 - [ ] Highlighted clicks and keystrokes
 - [ ] Picture in picture, timeline previews

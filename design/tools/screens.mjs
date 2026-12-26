@@ -120,7 +120,7 @@ async function shoot(name, tongue, scheme) {
     entries: entries(tr), clips: clips(tr), file: entries(tr)[0],
     snapshot: {
       tongue, phase: { name: 'idle' }, seconds: 0, voice: null, microphone: { id: 'a', name: tr ? 'MacBook Pro Mikrofonu' : 'MacBook Pro Microphone' }, fastDisplay: true, notch: true,
-      captions: true, version, waiting: null, update: null, render: null, isDefault: false, coffee: false, permissions: granted, folders: { voice: '~/Documents/Boncuk/Voice', screen: '~/Documents/Boncuk/Screen Records' },
+      captions: true, h265: true, version, waiting: null, update: null, render: null, isDefault: false, coffee: false, permissions: granted, folders: { voice: '~/Documents/Boncuk/Voice', screen: '~/Documents/Boncuk/Screen Records' },
       ...snapshot, settings: { ...settings, ...snapshot.settings },
     },
   });

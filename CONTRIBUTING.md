@@ -33,6 +33,8 @@ pnpm build                # Boncuk.app and a disk image in target/release/bundle
 cargo test --workspace    # everything that needs no permission
 ```
 
+On Windows you need Visual Studio's C++ build tools, then the same commands. `cargo test -p boncuk-win -- --test-threads=1` records the real screen and uses the real clipboard. From a Mac, `cargo check -p boncuk-win --target x86_64-pc-windows-msvc` finds what does not compile.
+
 A build that is not signed with an Apple certificate counts as a new app for macOS each time, so it asks for its permissions again. `scripts/trial.sh` avoids that: it builds under one fixed test identity, keeps its settings and recordings in `target/trial-app`, and can press buttons and take pictures of Boncuk's own windows.
 
 ```bash

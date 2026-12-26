@@ -10,7 +10,7 @@ export const WINDOWS: Record<Tongue, Partial<Record<Word, string>>> = {
     clipsOffText: 'Yazı, görsel ve dosyalar bir tuş ötede durur ve yalnız bu bilgisayarda kalır', defaultNote: 'Windows Ayarları açılır. Orada Boncuk’u seçin',
   },
   en: {
-    macSound: 'PC sound', languageSystem: 'The language of Windows', keepNote: 'Then they go to the Recycle Bin', openAtLogin: 'Open when Windows starts',
+    macSound: 'PC sound', languageSystem: 'Windows language', keepNote: 'Then they go to the Recycle Bin', openAtLogin: 'Open when Windows starts',
     macChoice: 'The choice of Windows', trashed: 'Moved to the Recycle Bin', needMicrophone: 'Boncuk needs the microphone. You can allow it in Windows Settings',
     needCamera: 'Boncuk needs the camera. You can allow it in Windows Settings', inMenuNote: 'Its icon is always beside the clock', permitText: 'Boncuk records only when you start it.',
     clipsText: 'Text, pictures and files stay on this computer. What a password manager marks as secret is not kept',

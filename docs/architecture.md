@@ -39,11 +39,34 @@ Folders:
 ```
 crates/core/       recording state, takes, retention, settings. No platform code, fully tested
 crates/mac/        ScreenCaptureKit, AVFoundation, AppKit
+crates/win/        Windows.Graphics.Capture, Media Foundation, layered windows
 src-tauri/         app shell: windows, shortcuts, what happens when
 ui/                panel, player, settings
 design/            prototype, screens, icon, sounds
 scripts/           trying the real app without a person at the mouse
 ```
+
+
+## Windows
+
+Status: written and compiled for Windows, **not run there yet**. `.github/workflows/windows.yml` runs it on GitHub's Windows machines. Nothing below counts as proven before that.
+
+`crates/win` has the names and functions of `crates/mac`, so `src-tauri` is one app for both: `main.rs` calls the right one `boncuk_host`. What both share is in `crates/core`: the physics of the cord, the session on disk, the choices of a render, the microphone.
+
+| Job | On Windows | What is different |
+|---|---|---|
+| Bead, camera, tools | Layered windows, drawn by `resvg` | Drawn by the processor, and only when something moves |
+| Panel | WebView2 | No glass that follows round corners, so the panes are nearly solid |
+| Screen | Windows.Graphics.Capture of a display, cut to the choice | A recorded window is what is on the screen in its place. What covers it is recorded too |
+| Our windows stay out | `WDA_EXCLUDEFROMCAPTURE`, checked again every second | Needs Windows 10 version 2004. While recording, other recorders do not see Boncuk either |
+| Computer sound | WASAPI loopback through `cpal` | Boncuk's own sounds are not left out |
+| Encoding | Media Foundation, H.264 | H.265 only for renders, and only where the graphics chip writes it. AAC at 96, 128 or 192 kbps |
+| Raw file | `picture.mp4` in fragments | The same promise as the `.mov` on the Mac: a crash costs only the last fragment |
+| Small pictures | JPEG | Windows cannot write HEIC everywhere |
+| Captions | None | Windows has no speech recognition that we can count on offline |
+| Default player | Opens Settings | Only the person can choose it |
+| Mark on our files | A second NTFS stream | Lost on a FAT disk, and then the file is never cleaned up |
+| Installer | NSIS, for one person, no administrator | Not signed by a certificate, so SmartScreen warns |
 
 ## Rules
 
