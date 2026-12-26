@@ -1,6 +1,9 @@
 //! Everything Boncuk asks of Windows. The modules have the names and the functions of
 //! the Mac crate, so the app above them is the same.
 
+// "chunks_exact" says the same and works with older compilers.
+#![allow(clippy::chunks_exact_to_as_chunks)]
+
 macro_rules! on_windows {
     ($($(#[$meta:meta])* $see:vis mod $name:ident;)*) => { $($(#[$meta])* #[cfg(windows)] $see mod $name;)* };
 }
@@ -23,6 +26,7 @@ on_windows! {
     pub mod system;
     pub mod view;
     pub mod watch;
+    mod camera;
     mod gpu;
     mod text;
     mod win;
