@@ -136,6 +136,7 @@ Not tried: an update from a real release on GitHub.
 3. Five separate seconds are encoded with the quality to estimate the size. When a very good copy is already below the size, quality decides and the space stays unused.
 4. The whole file is encoded with that quality, or with that average rate. The chip keeps an average only roughly, so a copy above the size is written again with less, at most four times.
 5. AAC sound is copied, unless a rate was chosen or the size is so small that the picture needs the room.
+6. HDR stays HDR in H.265. H.264 has only eight bits, so its copy gets ordinary BT.709 colours, which macOS converts.
 
 The draft lies in Boncuk's own data folder. There is one job at a time; it belongs to the app and not to the page.
 
@@ -161,6 +162,15 @@ This is why 120 is limited to 2560 pixels wide. The limit should be tested again
 | Scaled to 75%, 30 frames | 0.9 MB | 0.988 | 2.1 s |
 
 One synthetic clip is not proof for every video. Real recordings with a camera will shrink less. Software x265 gave 3.0 MB at 0.994, about the same trade, so the hardware encoder is good enough.
+
+**Rendering a file like one from a phone**: 20 GB, 47 minutes 40 seconds, 3840 × 2160 held upright, 60 frames, HDR in ten-bit HEVC (26 December 2026). Made of one noisy synthetic clip, repeated:
+
+| Choice | Result |
+|---|---|
+| Balanced, 1080p, 30 frames, H.265 | 2.03 GB in 7 min 10 s, with 137 MB of memory. Upright, HDR, sound to the end |
+| Small, full size, 60 frames, H.265 | Stopped after 18 minutes at about a third. The full size takes about as long as the video lasts |
+
+Short files of the same kind, one with an uneven frame rate and one without sound, came out right too. No file from a real phone was tried.
 
 **Rendering** a synthetic screen recording of one minute, 3456 × 2234, 60 frames, ProRes 422 HQ, 11.7 GB (26 December 2026). It scrolls coloured text beside a round camera picture full of noise:
 
