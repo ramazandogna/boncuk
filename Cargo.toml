@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/mac", "src-tauri"]
+members = ["crates/core", "crates/mac", "crates/win", "src-tauri"]
 exclude = ["experiments"]
 
 [workspace.package]

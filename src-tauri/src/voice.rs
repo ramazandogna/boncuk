@@ -9,7 +9,7 @@ use boncuk_core::audio::{Bars, Clip, Polish, render};
 use boncuk_core::settings::{Loudness, Noise, write_atomically};
 use boncuk_core::take::{BARS_PER_SECOND, Part, SECOND, Take, bar_time};
 use boncuk_core::wav::Reader;
-use boncuk_mac::voice::Voice;
+use boncuk_host::voice::Voice;
 use serde::{Deserialize, Serialize};
 
 const NOTE: &str = "take.json";

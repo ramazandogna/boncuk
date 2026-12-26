@@ -114,6 +114,11 @@ impl Permission {
     }
 }
 
+/// Where the person can give the Documents folder back to us.
+pub fn open_folder_settings() {
+    open_link("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders");
+}
+
 /// Bytes that can still be written where `path` is.
 pub fn free_space(path: &Path) -> Option<u64> {
     let path = CString::new(path.as_os_str().as_bytes()).ok()?;

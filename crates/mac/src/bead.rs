@@ -7,7 +7,10 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use boncuk_core::settings::BeadSize;
+pub use boncuk_core::sway::Hang;
+use boncuk_core::sway::{
+    BOX, CALM, Cord, EYE, Gust, LIVE, NOTICE, Swing, Wall, gaze, happy_eye, number_eye, only_eye, without_eye,
+};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAccessibilityButtonRole, NSColor, NSCursor, NSWindowOcclusionState};
@@ -17,24 +20,12 @@ use objc2_quartz_core::{CALayer, CAShapeLayer, CATransform3D, kCALineCapRound};
 
 use crate::view::{Desk, Input, Panel, TouchView, after, at_once, gently, rect, reduce_motion, set_image, svg};
 
-const CALM: &str = include_str!("../../../design/icon/boncuk.svg");
-const LIVE: &str = include_str!("../../../design/icon/boncuk-recording.svg");
-/// The box of the drawing: left, top, width, height. The cord holds it at (50, 0).
-const BOX: (f64, f64, f64, f64) = (4.0, -8.0, 92.0, 106.0);
-/// The middle of the eye in the drawing.
-const EYE: (f64, f64) = (54.0, 57.0);
-/// How far the iris can move before it leaves the white, in units of the drawing.
-const GAZE: f64 = 6.4;
-/// The eye notices the pointer within this many points.
-const NOTICE: f64 = 280.0;
 /// The small button that puts the bead into the menu bar. The wide, almost clear ring
 /// around it is there to be pressed: macOS lets clicks through where nothing is drawn.
 const CLOSE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 24 24" width="32" height="32"><circle cx="8" cy="8" r="11.800" fill="#0b1433" fill-opacity=".07"/><circle cx="8" cy="8" r="7.500" fill="#0b1433" fill-opacity=".86"/><circle cx="8" cy="8" r="7.200" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".6"/><path d="M5.500 5.500l5 5M10.500 5.500l-5 5" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/></svg>"##;
 const CLOSE_SIZE: f64 = 32.0;
 /// The small button shows itself when the pointer comes this near to the eye.
 const NEAR: f64 = 130.0;
-/// The eye of a happy bead: wide, with light in it.
-const HAPPY: &str = r##"<circle cx="54.200" cy="57" r="21" fill="#58b8f0"/><circle cx="54.200" cy="57.500" r="14.500" fill="#070a14"/><circle cx="60" cy="51" r="5.200" fill="#fff"/><circle cx="48.500" cy="63.500" r="2.600" fill="#fff" fill-opacity=".9"/><circle cx="59.500" cy="65" r="1.300" fill="#fff" fill-opacity=".75"/>"##;
 /// It is happy when the pointer comes this near.
 const GUEST: f64 = 84.0;
 /// The eye takes this long to grow, and becomes this much wider.
@@ -42,32 +33,6 @@ const GROW: f64 = 0.55;
 const WIDER: f64 = 1.4;
 /// How far it may be pulled past the length of the cord.
 const STRETCH: f64 = 110.0;
-
-/// Where and how large the bead hangs. `x` is from the left of the display.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hang {
-    pub x: f64,
-    pub cord: f64,
-    pub size: f64,
-}
-
-impl Hang {
-    pub const CORD: f64 = 24.0;
-
-    pub fn new(x: f64, size: BeadSize) -> Self {
-        let (cord, size) = match size {
-            BeadSize::Small => (18.0, 0.42),
-            BeadSize::Normal => (Self::CORD, 0.58),
-            BeadSize::Large => (32.0, 0.86),
-        };
-        Self { x, cord, size }
-    }
-
-    /// From the menu bar to the lowest point of the glass.
-    pub fn bottom(&self) -> f64 {
-        self.cord + (BOX.1 + BOX.3) * self.size
-    }
-}
 
 pub struct Events {
     pub click: Box<dyn Fn()>,
@@ -570,12 +535,13 @@ impl Bead {
         let mut hardest = 0.0f64;
         let desk = self.desk.get();
         let room = (desk.frame.size.width, desk.frame.size.height - desk.bar);
+        let wall = self.wall.get().map(|r| Wall { x: r.origin.x, y: r.origin.y, width: r.size.width, height: r.size.height });
         let resting = {
             let mut swing = self.swing.borrow_mut();
             let seconds = seconds.clamp(0.001, 0.034);
             let steps = (seconds * 300.0).ceil();
             for _ in 0..steps as usize {
-                hardest = hardest.max(swing.step(seconds / steps, room, self.wall.get()));
+                hardest = hardest.max(swing.step(seconds / steps, room, wall));
             }
             swing.is_resting()
         };
@@ -634,12 +600,36 @@ impl Bead {
             self.lip.setHidden(!tied);
             self.lip.setPath(Some(&lip(home - corner.x, 0.8 + size * 0.35)));
             let width = 1.0 + (size - 0.58) * 0.9;
-            for ((layer, path), line) in self.cord.iter().zip(swing.cord(corner, width)).zip([6.6, 2.5, 2.5]) {
+            for ((layer, path), line) in
+                self.cord.iter().zip(paths(&swing.cord((corner.x, corner.y), width))).zip([6.6, 2.5, 2.5])
+            {
                 layer.setPath(Some(&path));
                 layer.setLineWidth(line * width);
             }
         });
     }
+}
+
+/// The core of the cord, and the strands from the lower to the upper one.
+fn paths(cord: &Cord) -> [CFRetained<CGMutablePath>; 3] {
+    let none = std::ptr::null();
+    let [a, c, z] = cord.core;
+    let core = CGMutablePath::new();
+    unsafe {
+        CGMutablePath::move_to_point(Some(&core), none, a.0, a.1);
+        CGMutablePath::add_quad_curve_to_point(Some(&core), none, c.0, c.1, z.0, z.1);
+    }
+    let [right, left] = cord.strands.each_ref().map(|strand| {
+        let path = CGMutablePath::new();
+        for (from, to) in strand {
+            unsafe {
+                CGMutablePath::move_to_point(Some(&path), none, from.0, from.1);
+                CGMutablePath::add_line_to_point(Some(&path), none, to.0, to.1);
+            }
+        }
+        path
+    });
+    [core, right, left]
 }
 
 /// The notch reaches down a little where the cord is tied, with the same soft corners.
@@ -661,306 +651,15 @@ fn lip(x: f64, k: f64) -> CFRetained<CGMutablePath> {
     path
 }
 
-fn happy_eye() -> String {
-    format!("{}{HAPPY}</svg>", &CALM[..CALM.find('>').map_or(0, |i| i + 1)])
-}
-
-/// The drawing without its iris and pupil, which move on their own.
-fn without_eye() -> String {
-    let (start, end) = eye_part(CALM);
-    format!("{}{}", &CALM[..start], &CALM[end..])
-}
-
-fn only_eye(drawing: &str) -> String {
-    let (start, end) = eye_part(drawing);
-    let header = drawing.find('>').map_or(0, |i| i + 1);
-    format!("{}{}</svg>", &drawing[..header], &drawing[start..end])
-}
-
-fn eye_part(drawing: &str) -> (usize, usize) {
-    let start = drawing.find("<g class=\"ey\">").expect("the drawing has an eye");
-    (start, start + drawing[start..].find("</g>").expect("the group ends") + 4)
-}
-
-/// A red iris with a number, in lines so that no font is needed.
-fn number_eye(number: u32) -> String {
-    let lines = match number {
-        1 => "M49.500 52.500L55.500 48V66.500",
-        2 => "M47.500 53C48 46.500 60.500 46.500 60.500 53C60.500 58 50 61.500 47.500 66.500H61",
-        3 => "M47.500 48.500H60L52.500 55.500C64 55 63 66.500 54 66.500C50.500 66.500 48 65 47 63",
-        4 => "M56.500 66.500V48L46.500 61H61.500",
-        _ => "M60 48.500H49.500L48.500 56.500C61 52.500 64 66.500 53.500 66.500C50.500 66.500 48.500 65.500 47 63.500",
-    };
-    let header = CALM.find('>').map_or(0, |i| i + 1);
-    let line = "fill=\"none\" stroke=\"#fff\" stroke-width=\"4.200\" stroke-linecap=\"round\" stroke-linejoin=\"round\"";
-    format!("{}<circle cx=\"54.200\" cy=\"57\" r=\"18\" fill=\"#d1301f\"/><path d=\"{lines}\" {line}/></svg>", &CALM[..header])
-}
-
-/// Where the iris goes for a pointer that is this far from the eye. The nearer the
-/// pointer, the smaller the move, so the eye does not jump as it crosses the middle.
-fn gaze(dx: f64, dy: f64, turn: f64) -> (f64, f64) {
-    let far = dx.hypot(dy);
-    if far < 1.0 {
-        return (0.0, 0.0);
-    }
-    let reach = GAZE * (far / 70.0).min(1.0);
-    let (x, y) = (dx / far * reach, dy / far * reach);
-    // The glass may be turned; the eye still looks at the same place.
-    (x * turn.cos() + y * turn.sin(), y * turn.cos() - x * turn.sin())
-}
-
 /// A number from 0 to 1 that is good enough for the weather.
 fn chance() -> f64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros());
     (now.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 20 & 0xffff) as f64 / 65535.0
 }
 
-/// A push of air that rises and falls.
-#[derive(Clone, Copy, Default)]
-struct Gust {
-    force: f64,
-    length: f64,
-    age: f64,
-}
-
-impl Gust {
-    fn is_over(&self) -> bool {
-        self.age >= self.length
-    }
-
-    fn blow(&mut self, h: f64) -> f64 {
-        if self.is_over() {
-            return 0.0;
-        }
-        self.age += h;
-        let part = (self.age / self.length).min(1.0) * std::f64::consts::PI;
-        // Two puffs in one: real air is never even.
-        self.force * part.sin() * (0.75 + 0.25 * (part * 5.0).sin())
-    }
-}
-
-/// A weight on an elastic cord. Counted from below the menu bar.
-struct Swing {
-    now: Hang,
-    goal: Hang,
-    x: f64,
-    y: f64,
-    vx: f64,
-    vy: f64,
-    turn: f64,
-    spin: f64,
-    held: bool,
-    gust: Gust,
-}
-
-impl Swing {
-    const PULL: f64 = 2500.0;
-    const SPRING: f64 = 900.0;
-
-    fn new(hang: Hang) -> Self {
-        let mut swing = Self {
-            now: hang,
-            goal: hang,
-            x: 0.0,
-            y: 0.0,
-            vx: 0.0,
-            vy: 0.0,
-            turn: 0.0,
-            spin: 0.0,
-            held: false,
-            gust: Gust::default(),
-        };
-        swing.rest();
-        swing
-    }
-
-    fn rest(&mut self) {
-        self.now = self.goal;
-        (self.x, self.y) = (self.now.x, self.now.cord + Self::PULL / Self::SPRING);
-        (self.vx, self.vy, self.turn, self.spin) = (0.0, 0.0, 0.0, 0.0);
-    }
-
-    fn is_resting(&self) -> bool {
-        let moving = self.vx.abs() + self.vy.abs() + self.spin.abs() * 30.0;
-        let going = (self.goal.x - self.now.x).abs() + (self.goal.cord - self.now.cord).abs();
-        !self.held && self.gust.is_over() && moving + going + (self.goal.size - self.now.size).abs() * 90.0 < 1.6
-    }
-
-    /// Where a point of the drawing is that lies straight below the hole.
-    fn middle(&self, below: f64) -> (f64, f64) {
-        let below = below * self.now.size;
-        (self.x - self.turn.sin() * below, self.y + self.turn.cos() * below)
-    }
-
-    /// Moves on by `h` seconds. Returns the speed of the hardest hit.
-    fn step(&mut self, h: f64, room: (f64, f64), wall: Option<CGRect>) -> f64 {
-        let ease = 1.0 - (-h * 6.5).exp();
-        self.now.x += (self.goal.x - self.now.x) * ease;
-        self.now.cord += (self.goal.cord - self.now.cord) * ease;
-        self.now.size += (self.goal.size - self.now.size) * ease;
-
-        let (dx, dy) = (self.x - self.now.x, self.y);
-        let length = dx.hypot(dy).max(1e-6);
-        let (nx, ny) = (dx / length, dy / length);
-        if !self.held {
-            let (mut fx, mut fy) = (self.gust.blow(h), Self::PULL);
-            if length > self.now.cord {
-                let force = Self::SPRING * (length - self.now.cord) + 16.0 * (self.vx * nx + self.vy * ny);
-                fx -= nx * force;
-                fy -= ny * force;
-            }
-            // Glass is heavy: it swings a few times before the air stops it.
-            let drag = (-1.7 * h).exp();
-            self.vx = (self.vx + fx * h) * drag;
-            self.vy = (self.vy + fy * h) * drag;
-            self.x += self.vx * h;
-            self.y += self.vy * h;
-        }
-        let wanted = if length > self.now.cord * 0.8 { -dx.atan2(dy.max(1.0)) } else { 0.0 };
-        self.spin += ((wanted - self.turn) * 190.0 - self.spin * 11.0) * h;
-        self.turn += self.spin * h;
-        if self.held {
-            return 0.0;
-        }
-
-        let radius = 43.5 * self.now.size;
-        let mut hardest = 0.0f64;
-        let mut push = |s: &mut Self, nx: f64, ny: f64, depth: f64| {
-            s.x += nx * depth;
-            s.y += ny * depth;
-            let speed = s.vx * nx + s.vy * ny;
-            if speed < 0.0 {
-                hardest = hardest.max(-speed);
-                s.vx -= 1.48 * speed * nx;
-                s.vy -= 1.48 * speed * ny;
-                s.spin -= nx * speed * 0.012;
-            }
-        };
-        let center = |s: &Self| s.middle(52.0);
-        let (_, y) = center(self);
-        if y - radius < 0.0 {
-            push(self, 0.0, 1.0, radius - y);
-        }
-        if y + radius > room.1 {
-            push(self, 0.0, -1.0, y + radius - room.1);
-        }
-        let (x, _) = center(self);
-        if x - radius < 0.0 {
-            push(self, 1.0, 0.0, radius - x);
-        }
-        if x + radius > room.0 {
-            push(self, -1.0, 0.0, x + radius - room.0);
-        }
-        if let Some(wall) = wall {
-            let (x, y) = center(self);
-            let near_x = x.clamp(wall.origin.x, wall.origin.x + wall.size.width);
-            let near_y = y.clamp(wall.origin.y, wall.origin.y + wall.size.height);
-            let gap = (x - near_x).hypot(y - near_y);
-            if gap < radius && gap > 0.01 {
-                push(self, (x - near_x) / gap, (y - near_y) / gap, radius - gap);
-            }
-        }
-        hardest
-    }
-
-    /// The cord and the two strands braided over it.
-    fn cord(&self, corner: CGPoint, w: f64) -> [CFRetained<CGMutablePath>; 3] {
-        let a = (self.now.x - corner.x, -4.0 - corner.y);
-        let z = (self.x - corner.x, self.y - corner.y);
-        let length = (z.0 - a.0).hypot(self.y);
-        let slack = (self.now.cord - length).max(0.0);
-        let c = ((a.0 + z.0) / 2.0 + slack * 0.75, (a.1 + z.1) / 2.0 + slack * 0.25);
-        let at = |t: f64| {
-            let (p, q, r) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
-            (p * a.0 + q * c.0 + r * z.0, p * a.1 + q * c.1 + r * z.1)
-        };
-        let core = CGMutablePath::new();
-        let left = CGMutablePath::new();
-        let right = CGMutablePath::new();
-        unsafe {
-            CGMutablePath::move_to_point(Some(&core), std::ptr::null(), a.0, a.1);
-            CGMutablePath::add_quad_curve_to_point(Some(&core), std::ptr::null(), c.0, c.1, z.0, z.1);
-            let knots = ((length + slack) / (3.7 * w)).round().max(4.0) as usize;
-            for i in 0..=knots {
-                let t = i as f64 / knots as f64;
-                let (p, next, before) = (at(t), at((t + 0.02).min(1.0)), at((t - 0.02).max(0.0)));
-                let l = (next.0 - before.0).hypot(next.1 - before.1).max(1e-6);
-                let (tx, ty) = ((next.0 - before.0) / l, (next.1 - before.1) / l);
-                let mark =
-                    |across: f64, along: f64| (p.0 - ty * across * w + tx * along * w, p.1 + tx * across * w + ty * along * w);
-                for (path, from, to) in [(&left, mark(2.6, -2.4), mark(-0.3, 1.4)), (&right, mark(-2.6, -0.6), mark(0.3, 3.2))] {
-                    CGMutablePath::move_to_point(Some(path), std::ptr::null(), from.0, from.1);
-                    CGMutablePath::add_line_to_point(Some(path), std::ptr::null(), to.0, to.1);
-                }
-            }
-        }
-        [core, right, left]
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const REST: Hang = Hang { x: 500.0, cord: Hang::CORD, size: 0.58 };
-    const ROOM: (f64, f64) = (1000.0, 700.0);
-
-    fn run(swing: &mut Swing, wall: Option<CGRect>) -> (f64, f64) {
-        let (mut time, mut hardest) = (0.0, 0.0f64);
-        while !swing.is_resting() {
-            hardest = hardest.max(swing.step(1.0 / 300.0, ROOM, wall));
-            time += 1.0 / 300.0;
-            assert!(time < 12.0, "never comes to rest");
-        }
-        (time, hardest)
-    }
-
-    #[test]
-    fn starts_at_rest_and_stays() {
-        let mut swing = Swing::new(REST);
-        let y = swing.y;
-        for _ in 0..3000 {
-            swing.step(1.0 / 300.0, ROOM, None);
-        }
-        assert!(swing.is_resting());
-        assert!((swing.y - y).abs() < 0.05 && swing.x == 500.0);
-    }
-
-    #[test]
-    fn comes_to_rest_after_a_pull() {
-        let mut swing = Swing::new(REST);
-        (swing.x, swing.y, swing.vx) = (590.0, 90.0, 800.0);
-        run(&mut swing, None);
-        assert!((swing.x - 500.0).abs() < 2.0);
-    }
-
-    #[test]
-    fn a_breeze_moves_it_a_little_and_ends() {
-        for force in [-260.0, 110.0, 260.0] {
-            let mut swing = Swing::new(REST);
-            swing.gust = Gust { force, length: 2.0, age: 0.0 };
-            let mut widest = 0.0f64;
-            let mut time = 0.0;
-            while !swing.is_resting() {
-                swing.step(1.0 / 300.0, ROOM, None);
-                widest = widest.max((swing.x - 500.0).abs());
-                time += 1.0 / 300.0;
-                assert!(time < 10.0, "the breeze never ends");
-            }
-            assert!((0.5..12.0).contains(&widest), "{widest}");
-        }
-    }
-
-    #[test]
-    fn the_eye_looks_at_the_pointer_and_stays_in_the_white() {
-        let (x, y) = gaze(200.0, 0.0, 0.0);
-        assert!((x - GAZE).abs() < 1e-9 && y.abs() < 1e-9);
-        let near = gaze(-7.0, 0.0, 0.0);
-        assert!(near.0 < 0.0 && near.0 > -1.0);
-        // A quarter turn of the glass: what is right on the screen is up on the glass.
-        let (x, y) = gaze(200.0, 0.0, std::f64::consts::FRAC_PI_2);
-        assert!(x.abs() < 1e-9 && (y + GAZE).abs() < 1e-9);
-    }
 
     #[test]
     fn the_eye_is_cut_out_of_both_drawings() {
@@ -971,15 +670,5 @@ mod tests {
         }
         svg(CLOSE);
         svg(&happy_eye());
-    }
-
-    #[test]
-    fn hits_the_panel_and_does_not_enter_it() {
-        let wall = crate::view::rect(328.0, 96.0, 344.0, 380.0);
-        let mut swing = Swing::new(REST);
-        (swing.y, swing.vy) = (20.0, 1400.0);
-        let (_, hardest) = run(&mut swing, Some(wall));
-        assert!(hardest > 240.0);
-        assert!(swing.y + (52.0 + 43.5) * swing.now.size <= 97.0);
     }
 }

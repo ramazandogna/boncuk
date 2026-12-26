@@ -15,6 +15,11 @@ use objc2_core_foundation::{CFBoolean, CFString, CGPoint, CGRect, CGSize, kCFBoo
 use objc2_foundation::*;
 use objc2_quartz_core::{CADisplayLink, CALayer, CATransaction};
 
+/// Proof of being on the main thread, and a place on the screen. The Windows crate has
+/// its own under the same names.
+pub type Main = MainThreadMarker;
+pub type Point = CGPoint;
+
 pub fn rect(x: f64, y: f64, w: f64, h: f64) -> CGRect {
     CGRect::new(CGPoint::new(x, y), CGSize::new(w, h))
 }

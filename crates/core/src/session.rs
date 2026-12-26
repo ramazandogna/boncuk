@@ -9,14 +9,16 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread::JoinHandle;
 
-use boncuk_core::audio::{Clip, Polish, render};
-use boncuk_core::settings::write_atomically;
-use boncuk_core::wav::{Format, Reader, Writer};
+use crate::audio::{Clip, Polish, render};
+use crate::settings::write_atomically;
+use crate::wav::{Format, Reader, Writer};
 use serde::{Deserialize, Serialize};
 
-use crate::{Result, media};
+use crate::Result;
+use crate::library::move_file;
 
-pub const PICTURE: &str = "picture.mov";
+/// Both systems write it so that a cut-off file can still be read.
+pub const PICTURE: &str = if cfg!(windows) { "picture.mp4" } else { "picture.mov" };
 const NOTE: &str = "session.json";
 /// A sound this far from its place starts a new file at the right place.
 const DRIFT: f64 = 0.03;
@@ -130,9 +132,16 @@ fn save_note(folder: &Path, note: &Note) -> std::io::Result<()> {
 }
 
 /// Makes the finished file. The folder is only read, apart from scratch files.
-pub fn finish(folder: &Path, polish: Polish, out: &Path) -> Result<()> {
+/// `length_of` tells the seconds of a file, and `join` puts picture and sound into one.
+pub fn finish(
+    folder: &Path,
+    polish: Polish,
+    out: &Path,
+    length_of: impl Fn(&Path) -> Result<f64>,
+    join: impl Fn(Option<&Path>, Option<&Path>, &Path) -> Result<()>,
+) -> Result<()> {
     let picture = folder.join(PICTURE);
-    let length = media::describe(&picture)?.seconds;
+    let length = length_of(&picture)?;
     if length <= 0.0 {
         return Err("nothing was recorded".into());
     }
@@ -149,12 +158,12 @@ pub fn finish(folder: &Path, polish: Polish, out: &Path) -> Result<()> {
     }
     let draft = folder.join("finished.mp4");
     let _ = fs::remove_file(&draft);
-    media::join(Some(&picture), mix.as_deref(), &draft)?;
-    let made = media::describe(&draft)?;
-    if (made.seconds - length as f64 / 1e6).abs() > 0.5 {
-        return Err(format!("the finished file is {:.1} s instead of {:.1} s", made.seconds, length as f64 / 1e6));
+    join(Some(&picture), mix.as_deref(), &draft)?;
+    let made = length_of(&draft)?;
+    if (made - length as f64 / 1e6).abs() > 0.5 {
+        return Err(format!("the finished file is {:.1} s instead of {:.1} s", made, length as f64 / 1e6));
     }
-    media::move_file(&draft, out)?;
+    move_file(&draft, out)?;
     if let Some(mix) = mix {
         let _ = fs::remove_file(mix);
     }

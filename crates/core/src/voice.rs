@@ -4,8 +4,8 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
-use boncuk_core::audio::Bars;
-use boncuk_core::wav::Writer;
+use crate::audio::Bars;
+use crate::wav::Writer;
 
 use crate::Result;
 use crate::microphone::Microphone;

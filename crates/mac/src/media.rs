@@ -301,21 +301,6 @@ pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()
     output.finish()
 }
 
-/// Moves a file, also to another disk. The target is never replaced.
-pub fn move_file(from: &Path, to: &Path) -> Result<()> {
-    if to.exists() {
-        return Err("a file with this name exists".into());
-    }
-    if let Some(folder) = to.parent() {
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    std::fs::copy(from, to).map_err(|e| e.to_string())?;
-    std::fs::remove_file(from).map_err(|e| e.to_string())
-}
-
 fn each_sound(path: &Path, mut each: impl FnMut(&[f32], boncuk_core::wav::Format) -> Result<()>) -> Result<()> {
     let asset = asset(path);
     let track = track(&asset, sound()).ok_or("the file has no sound")?;

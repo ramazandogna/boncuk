@@ -37,7 +37,12 @@ pub struct Host {
 
 impl Host {
     /// Takes the web view out of its own window, which stays hidden.
-    pub fn new(mtm: MainThreadMarker, web: Retained<NSView>, width: f64) -> Self {
+    ///
+    /// # Safety
+    /// `web` is a view that is alive.
+    pub unsafe fn new(mtm: MainThreadMarker, web: *mut std::ffi::c_void, width: f64) -> Self {
+        // SAFETY: promised by the caller.
+        let web = unsafe { Retained::retain(web.cast::<NSView>()) }.expect("the web view exists");
         let root = TouchView::new(mtm, |_| {});
         let panel = Panel::floating(mtm, &root, 1);
         web.removeFromSuperview();

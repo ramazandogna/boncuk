@@ -782,6 +782,11 @@ const CHANGE: &str = r#"<path d="M5 9a7.5 7.5 0 0 1 13.5-1.5M19 15a7.5 7.5 0 0 1
 const GRID: &str = r#"<path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>"#;
 const PLACE: &str = r#"<circle cx="6" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="18" cy="6" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.2"/><circle cx="6" cy="18" r="1.2"/><circle cx="12" cy="18" r="1.2"/><circle cx="18" cy="18" r="1.2"/>"#;
 
+/// macOS shows its own window for choosing a file.
+pub fn is_choosing(mtm: MainThreadMarker) -> bool {
+    NSApplication::sharedApplication(mtm).modalWindow().is_some()
+}
+
 /// Lets the person choose a picture file.
 pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool) -> Option<PathBuf> {
     let panel = NSOpenPanel::openPanel(mtm);

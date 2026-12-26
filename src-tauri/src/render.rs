@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use boncuk_core::library::Media;
 use boncuk_core::phase::Kind;
-use boncuk_mac::render::{Choice, Guess, Plan, TOO_TIGHT};
-use boncuk_mac::system;
+use boncuk_host::render::{Choice, Guess, Plan, TOO_TIGHT};
+use boncuk_host::system;
 use serde::Serialize;
 use tauri::Emitter;
 

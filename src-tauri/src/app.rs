@@ -8,23 +8,24 @@ use std::time::Duration;
 
 use boncuk_core::audio::Polish;
 use boncuk_core::clips::{Clip, Clips, Copied, What};
-use boncuk_core::library::free_path;
+use boncuk_core::library::{free_path, move_file};
 use boncuk_core::phase::{Action, Kind, Phase};
+use boncuk_core::session;
 use boncuk_core::settings::{Area, Language, Settings};
 use boncuk_core::take::SECOND;
 use boncuk_core::words::Tongue;
-use boncuk_mac::capture::{Options, Recording, Target};
-use boncuk_mac::clipboard;
-use boncuk_mac::drag::Load;
-use boncuk_mac::microphone::{self, Device, Microphone};
-use boncuk_mac::overlay::Which;
-use boncuk_mac::picker::{Picker, window_frame};
-use boncuk_mac::playback::Playback;
-use boncuk_mac::shrink::Plan;
-use boncuk_mac::system::{self, Grant, Permission};
-use boncuk_mac::view::Desk as Display;
-use boncuk_mac::voice::Voice;
-use boncuk_mac::{media, session};
+use boncuk_host::capture::{Options, Recording, Target};
+use boncuk_host::clipboard;
+use boncuk_host::drag::Load;
+use boncuk_host::media;
+use boncuk_host::microphone::{self, Device, Microphone};
+use boncuk_host::overlay::Which;
+use boncuk_host::picker::{Picker, window_frame};
+use boncuk_host::playback::Playback;
+use boncuk_host::shrink::Plan;
+use boncuk_host::system::{self, Grant, Permission};
+use boncuk_host::view::Desk as Display;
+use boncuk_host::voice::Voice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::plugin::TauriPlugin;
@@ -129,6 +130,10 @@ pub struct Snapshot {
     seconds: f64,
     voice: Option<VoiceView>,
     microphone: Option<Device>,
+    /// The pages name keys, folders and settings the way the system does.
+    windows: bool,
+    /// H.265 can be written here.
+    h265: bool,
     fast_display: bool,
     notch: bool,
     captions: bool,
@@ -186,7 +191,7 @@ pub fn tongue(settings: &Settings) -> Tongue {
 /// Where settings and unfinished work live, and where finished recordings go.
 /// Our own data, the folder in Documents, and the one in Movies that came before it.
 fn folders(handle: &AppHandle) -> Result<[PathBuf; 3], String> {
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, target_os = "macos"))]
     if let Some(folder) = crate::trial::folder() {
         return Ok(["data", "documents", "movies"].map(|name| folder.join(name)));
     }
@@ -195,6 +200,12 @@ fn folders(handle: &AppHandle) -> Result<[PathBuf; 3], String> {
     let documents = path.document_dir().map_err(|e| e.to_string())?;
     let movies = path.video_dir().map_err(|e| e.to_string())?;
     Ok([data, documents, movies.join("Boncuk")])
+}
+
+/// The files among the words that the app was started with.
+#[cfg(windows)]
+pub fn files_in(words: impl Iterator<Item = String>) -> Vec<PathBuf> {
+    words.map(PathBuf::from).filter(|path| path.is_file()).collect()
 }
 
 pub fn shortcuts() -> TauriPlugin<Wry> {
@@ -223,6 +234,7 @@ impl App {
     }
 
     pub fn start(tauri: &mut tauri::App) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
         tauri.set_activation_policy(tauri::ActivationPolicy::Accessory);
         let handle = tauri.handle().clone();
         let [data, documents, movies] = folders(&handle)?;
@@ -263,6 +275,9 @@ impl App {
         });
         tauri.manage(app.clone());
         Stage::build(&handle, &settings)?;
+        // macOS tells about files with an event, Windows on the command line.
+        #[cfg(windows)]
+        Self::open_files(&handle, files_in(std::env::args().skip(1)));
         // Files that Boncuk was opened with come before it is ready.
         let early = std::mem::take(&mut *EARLY.lock().unwrap());
         if let Some(path) = early.into_iter().next() {
@@ -284,7 +299,7 @@ impl App {
                 }
             }
         });
-        #[cfg(debug_assertions)]
+        #[cfg(all(debug_assertions, target_os = "macos"))]
         crate::trial::start(&app);
         if !settings.story_seen || app.asks_permissions() {
             app.toggle_panel();
@@ -373,7 +388,7 @@ impl App {
     pub fn permit_documents(self: &Arc<Self>) -> Result<(), String> {
         if self.documents_state() == Grant::Denied {
             self.step_aside(true);
-            system::open_link("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders");
+            system::open_folder_settings();
             return Ok(());
         }
         self.open_folder(Kind::Voice)?;
@@ -411,7 +426,7 @@ impl App {
         }
         // macOS has asked before it lets anyone choose a name that is taken.
         let moved = if to.exists() { system::move_to_trash(&to) } else { Ok(()) }
-            .and_then(|()| media::move_file(&path, &to))
+            .and_then(|()| move_file(&path, &to))
             .and_then(|()| system::mark(&to));
         if let Err(e) = moved {
             self.notice("failed", e);
@@ -477,9 +492,11 @@ impl App {
             voice: (inner.voice.exists() || inner.speaking.is_some())
                 .then(|| VoiceView { bars: inner.voice.waveform(), can_undo: inner.voice.can_undo() }),
             microphone,
+            windows: cfg!(windows),
+            h265: boncuk_host::render::has_h265(),
             fast_display: desk.is_some_and(|d| d.refresh >= 120),
             notch: desk.is_some_and(|d| d.notch),
-            captions: boncuk_mac::captions::available(),
+            captions: boncuk_host::captions::available(),
             version: self.handle.package_info().version.to_string(),
             waiting: inner.waiting.take(),
             update: self.update.lock().unwrap().view(),
@@ -1149,7 +1166,7 @@ impl App {
 
     fn finish_session(self: &Arc<Self>, session: &Path) -> Result<PathBuf, String> {
         let out = self.new_file(true, "mp4")?;
-        session::finish(session, self.polish(), &out)?;
+        session::finish(session, self.polish(), &out, |path| media::describe(path).map(|d| d.seconds), media::join)?;
         system::mark(&out)?;
         // The raw files are not deleted, so a mistake in here can be undone.
         if let Err(e) = system::move_to_trash(session) {
@@ -1373,7 +1390,7 @@ impl App {
         let draft = mix.with_extension("m4a");
         let _ = std::fs::remove_file(&draft);
         media::join(None, Some(&mix), &draft)?;
-        media::move_file(&draft, &out)?;
+        move_file(&draft, &out)?;
         system::mark(&out)?;
         let folder = inner.voice.folder().to_path_buf();
         system::move_to_trash(&folder)?;
@@ -1553,7 +1570,7 @@ impl App {
             let mut clips = self.clips();
             let copied = clips.get(id).ok_or("this is not there any more")?;
             if !clipboard::write(&copied) {
-                return Err("macOS did not take it".into());
+                return Err("the clipboard is in use".into());
             }
             self.own_copy.store(clipboard::count(), Ordering::Relaxed);
             clips.raise(id).map_err(|e| e.to_string())?;

@@ -8,20 +8,16 @@ use std::sync::mpsc;
 
 use boncuk_core::settings::{BeadSize, Place, Settings, Sounds};
 use boncuk_core::words::Tongue;
-use boncuk_mac::bead::{Bead, Hang};
-use boncuk_mac::capture::Target;
-use boncuk_mac::drag::{self, Load};
-use boncuk_mac::host::Host;
-use boncuk_mac::menu::MenuIcon;
-use boncuk_mac::overlay::{Overlays, Which};
-use boncuk_mac::picker::Picker;
-use boncuk_mac::view::{Desk, holds, pointer, rect};
-use boncuk_mac::watch::{Seen, Watch};
-use boncuk_mac::{bead, overlay, system};
-use objc2::MainThreadMarker;
-use objc2::rc::Retained;
-use objc2_app_kit::NSView;
-use objc2_foundation::NSPoint;
+use boncuk_host::bead::{Bead, Hang};
+use boncuk_host::capture::Target;
+use boncuk_host::drag::{self, Load};
+use boncuk_host::host::Host;
+use boncuk_host::menu::MenuIcon;
+use boncuk_host::overlay::{Overlays, Which};
+use boncuk_host::picker::Picker;
+use boncuk_host::view::{Desk, Main, Point, holds, pointer, rect};
+use boncuk_host::watch::{Seen, Watch};
+use boncuk_host::{bead, overlay, system};
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
 
 use crate::app::{App, Section};
@@ -40,7 +36,7 @@ thread_local! {
 }
 
 pub struct Stage {
-    mtm: MainThreadMarker,
+    mtm: Main,
     handle: AppHandle,
     pub bead: Rc<Bead>,
     pub overlays: Rc<Overlays>,
@@ -84,7 +80,7 @@ pub fn ask_stage<T: Send + 'static>(handle: &AppHandle, work: impl FnOnce(&Rc<St
 
 impl Stage {
     pub fn build(handle: &AppHandle, settings: &Settings) -> Result<(), String> {
-        let mtm = MainThreadMarker::new().ok_or("setup runs on the main thread")?;
+        let mtm = Main::new().ok_or("setup runs on the main thread")?;
         let desk = Desk::find(mtm).ok_or("no display")?;
         let story = !settings.story_seen;
         let hang =
@@ -207,7 +203,7 @@ impl Stage {
         if app.has_update() {
             items.extend([None, Some(tongue.update())]);
         }
-        let chosen = boncuk_mac::menu::choose(self.mtm, &items);
+        let chosen = boncuk_host::menu::choose(self.mtm, &items);
         std::thread::spawn(move || match chosen {
             Some(0) if !app.is_open() => app.open_from_icon(),
             Some(1) => app.open_clipboard(),
@@ -266,7 +262,7 @@ impl Stage {
         let desk = target.and_then(|target| match target {
             Target::Display(id) => Desk::with_id(self.mtm, id),
             Target::Region(r) | Target::Window { frame: r, .. } => {
-                Desk::at(self.mtm, NSPoint::new(r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0))
+                Desk::at(self.mtm, Point::new(r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0))
             }
         });
         self.filmed.set(desk.map(|d| d.id));
@@ -340,7 +336,7 @@ impl Stage {
         }
     }
 
-    pub fn layout_clips(&self, width: f64, height: f64, panes: Vec<boncuk_mac::host::Pane>) {
+    pub fn layout_clips(&self, width: f64, height: f64, panes: Vec<boncuk_host::host::Pane>) {
         if let Some(host) = &*self.clips.borrow() {
             host.layout(width, height, panes);
         }
@@ -419,21 +415,27 @@ impl Stage {
             .decorations(false)
             .transparent(true)
             .shadow(false)
+            .skip_taskbar(true)
+            .always_on_top(cfg!(windows))
             .accept_first_mouse(true)
             .inner_size(width, height)
             .build()?;
-        let (tx, rx) = mpsc::channel();
-        window.with_webview(move |web| {
-            // On the main thread with_webview runs at once.
-            let _ = tx.send(web.inner() as usize);
-        })?;
-        let web = rx.recv().map_err(|e| tauri::Error::Io(std::io::Error::other(e)))?;
-        // SAFETY: this is the WKWebView, a view that the window keeps alive.
-        let web: Retained<NSView> = unsafe { Retained::retain(web as *mut NSView) }.expect("the web view exists");
-        Ok(Host::new(self.mtm, web, width))
+        #[cfg(target_os = "macos")]
+        let web = {
+            let (tx, rx) = mpsc::channel();
+            window.with_webview(move |web| {
+                // On the main thread with_webview runs at once.
+                let _ = tx.send(web.inner() as usize);
+            })?;
+            rx.recv().map_err(|e| tauri::Error::Io(std::io::Error::other(e)))?
+        };
+        #[cfg(windows)]
+        let web = window.hwnd()?.0 as usize;
+        // SAFETY: this is the web view on macOS and the window on Windows. Both stay.
+        Ok(unsafe { Host::new(self.mtm, web as *mut _, width) })
     }
 
-    pub fn layout(&self, width: f64, height: f64, panes: Vec<boncuk_mac::host::Pane>) {
+    pub fn layout(&self, width: f64, height: f64, panes: Vec<boncuk_host::host::Pane>) {
         let moved = self.width.replace(width - AROUND * 2.0) != width - AROUND * 2.0;
         if let Some(host) = &*self.host.borrow() {
             host.layout(width, height, panes);
@@ -471,9 +473,9 @@ impl Stage {
         }
     }
 
-    /// macOS shows its own window for choosing a file.
+    /// The system shows its own window for choosing a file.
     pub fn is_choosing_file(&self) -> bool {
-        objc2_app_kit::NSApplication::sharedApplication(self.mtm).modalWindow().is_some()
+        overlay::is_choosing(self.mtm)
     }
 
     pub fn choose_file(&self, only_pictures: bool) -> Option<PathBuf> {
@@ -488,7 +490,7 @@ impl Stage {
         overlay::choose_place(self.mtm, file, tongue.save_where(), tongue.save())
     }
 
-    pub fn main_thread(&self) -> MainThreadMarker {
+    pub fn main_thread(&self) -> Main {
         self.mtm
     }
 }

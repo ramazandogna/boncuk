@@ -43,6 +43,21 @@ pub fn free_path(folder: &Path, name: &str, extension: &str) -> PathBuf {
         .expect("some number is free")
 }
 
+/// Moves a file, also to another disk. The target is never replaced.
+pub fn move_file(from: &Path, to: &Path) -> crate::Result<()> {
+    if to.exists() {
+        return Err("a file with this name exists".into());
+    }
+    if let Some(folder) = to.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to).map_err(|e| e.to_string())?;
+    std::fs::remove_file(from).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

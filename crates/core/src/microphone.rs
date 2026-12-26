@@ -1,8 +1,8 @@
-//! Any microphone the Mac knows, through cpal.
+//! Any microphone the computer knows, through cpal.
 
 use std::str::FromStr;
 
-use boncuk_core::wav::Format;
+use crate::wav::Format;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::Serialize;
 
@@ -19,7 +19,7 @@ pub fn devices() -> Vec<Device> {
     devices.filter_map(|d| describe(&d)).collect()
 }
 
-/// The chosen microphone, or the Mac's own choice when it is not connected.
+/// The chosen microphone, or the system's own choice when it is not connected.
 pub fn current(id: Option<&str>) -> Option<Device> {
     find(id).as_ref().and_then(describe)
 }

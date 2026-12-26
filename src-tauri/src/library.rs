@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use boncuk_core::library::{Media, is_expired};
 use boncuk_core::settings::KeepHours;
-use boncuk_mac::{media, picture, system};
+use boncuk_host::{media, picture, system};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]

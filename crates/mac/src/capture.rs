@@ -27,7 +27,7 @@ use crate::Result;
 use crate::ffi::{Shared, image_sample, pcm_of, settings, text, wait};
 use crate::media::{Output as File, video};
 use crate::microphone::Microphone;
-use crate::session::{PICTURE, SoundInput, Sounds, Track};
+use boncuk_core::session::{PICTURE, SoundInput, Sounds, Track};
 
 /// A still screen sends no frames. The last one is written again this often, or
 /// the file would stop growing and a crash could lose minutes.

@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+cpal = "0.18.2"
 ebur128 = { version = "0.1.11", default-features = false }
 nnnoiseless = { version = "0.5.2", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }

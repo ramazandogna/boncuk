@@ -7,9 +7,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use boncuk_core::audio::Polish;
+use boncuk_core::session;
 use boncuk_core::settings::{Loudness, Noise, Quality};
 use boncuk_mac::capture::{Options, Recording, Target};
-use boncuk_mac::{media, session};
+use boncuk_mac::media;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSPanel, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -78,7 +79,7 @@ fn record(args: &[String]) -> Result<(), String> {
 fn finish(folder: &Path, out: &Path) -> Result<(), String> {
     let start = Instant::now();
     let polish = Polish { noise: Noise::Medium, loudness: Loudness::Youtube, soften_plosives: true };
-    session::finish(folder, polish, out)?;
+    session::finish(folder, polish, out, |path| media::describe(path).map(|d| d.seconds), media::join)?;
     eprintln!("{:?} in {:.2} s", media::describe(out)?, start.elapsed().as_secs_f64());
     Ok(())
 }
