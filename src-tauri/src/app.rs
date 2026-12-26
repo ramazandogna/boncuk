@@ -9,9 +9,10 @@ use std::time::Duration;
 use boncuk_core::audio::Polish;
 use boncuk_core::clips::{Clip, Clips, Copied, What};
 use boncuk_core::library::{free_path, move_file};
+use boncuk_core::news::{self, News};
 use boncuk_core::phase::{Action, Kind, Phase};
 use boncuk_core::session;
-use boncuk_core::settings::{Area, Language, Settings};
+use boncuk_core::settings::{Area, Language, Settings, write_atomically};
 use boncuk_core::take::SECOND;
 use boncuk_core::words::Tongue;
 use boncuk_host::capture::{Options, Recording, Target};
@@ -1669,15 +1670,37 @@ impl App {
         if !settings.announcements {
             return;
         }
-        let Some(news) = system::fetch(NEWS) else { return };
-        let Ok(Value::Array(news)) = serde_json::from_slice::<Value>(&news) else { return };
-        let Some(newest) = news.first() else { return };
-        let id = newest["id"].as_str().unwrap_or_default();
-        let text = newest[tongue(&settings).code()].as_str().or(newest["en"].as_str()).unwrap_or_default();
-        if !id.is_empty() && id != settings.last_announcement && !text.is_empty() {
-            self.remember("lastAnnouncement", id.into());
-            self.notice("news", text);
+        let Some(newest) = self.fetch_news().and_then(|all| all.into_iter().next()) else { return };
+        if newest.id != settings.last_announcement {
+            self.remember("lastAnnouncement", newest.id.into());
+            self.notice("news", &newest.text);
         }
+    }
+
+    /// The published announcements. They are kept for when there is no network.
+    fn fetch_news(&self) -> Option<Vec<News>> {
+        let found = system::fetch(NEWS)?;
+        let all = news::read(&found, tongue(&self.settings()).code());
+        if !all.is_empty()
+            && let Err(e) = write_atomically(&self.data.join("news.json"), &found)
+        {
+            eprintln!("the announcements were not kept: {e}");
+        }
+        Some(all)
+    }
+
+    /// Everything Boncuk had to say, the newest first: from the network when the person
+    /// allows it, else what was read last, else what this version brought along.
+    pub fn news(&self, look: bool) -> Vec<News> {
+        let settings = self.settings();
+        let code = tongue(&settings).code();
+        let fresh = if look && settings.announcements { self.fetch_news() } else { None };
+        let kept = || std::fs::read(self.data.join("news.json")).ok().map(|file| news::read(&file, code));
+        fresh
+            .filter(|all| !all.is_empty())
+            .or_else(kept)
+            .filter(|all| !all.is_empty())
+            .unwrap_or_else(|| news::read(news::BUILT_IN, code))
     }
 
     /// The app is quitting. A recording is closed, and finished at the next start.

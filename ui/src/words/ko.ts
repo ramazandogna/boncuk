@@ -315,4 +315,12 @@ export const ko: Words = {
   renderNoRoom: '디스크 공간이 부족합니다',
   renderBusy: '먼저 변환이 끝나야 합니다',
   renderOnly: '영상과 소리만 변환할 수 있습니다',
+  news: '소식',
+  newsNote: '새로운 것은 모두 여기에 남습니다',
+  newsMore: '더 읽기',
+  meet: 'Boncuk 알아보기',
+  meetNote: '웹사이트에서 그림으로 기능을 보여 줍니다',
+  changes: '버전마다 달라진 점',
+  report: '문제 알리기',
+  reportNote: '새 페이지가 열립니다. 저절로 전송되는 정보는 없습니다',
 };

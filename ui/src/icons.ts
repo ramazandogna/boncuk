@@ -49,6 +49,7 @@ const drawings = {
   captions: '<rect x="3" y="5" width="18" height="14" rx="3.500"/><path d="M7 11h4M13.500 11H17M7 15h7M16.500 15h.5"/>',
   general: '<circle cx="12" cy="12" r="8"/><circle cx="12.500" cy="12.500" r="3"/>',
   screen: '<rect x="3" y="5" width="18" height="12" rx="3"/><path d="M9 20.500h6"/>',
+  news: '<path d="M4 10v4h3l8 4V6l-8 4zM18.500 9.500a4 4 0 0 1 0 5M8 14.500 9.500 19"/>',
   info: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.1"/>',
 };
 

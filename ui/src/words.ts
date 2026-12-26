@@ -43,6 +43,11 @@ export const decimal = (value: number, digits = 1) =>
 export const percent = (part: number) => part.toLocaleString(locale(), { style: 'percent' });
 export const lower = (text: string) => text.toLocaleLowerCase(tongue);
 
+/** `2026-12-27` as people write it. */
+export const day = (date: string) => {
+  const at = new Date(`${date}T00:00`);
+  return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+};
 
 export const clock = (seconds: number) => {
   const s = Math.max(0, Math.floor(seconds)), two = (n: number) => String(n).padStart(2, '0');

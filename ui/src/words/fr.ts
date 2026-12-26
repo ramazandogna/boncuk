@@ -315,4 +315,12 @@ export const fr: Words = {
   renderNoRoom: 'Pas assez de place sur le disque',
   renderBusy: 'Laissez d’abord finir la conversion',
   renderOnly: 'Seuls les vidéos et les sons conviennent',
+  news: 'Actualités',
+  newsNote: 'Toutes les nouveautés restent ici',
+  newsMore: 'Lire la suite',
+  meet: 'Découvrir Boncuk',
+  meetNote: 'Le site montre en images ce qu’il sait faire',
+  changes: 'Le contenu de chaque version',
+  report: 'Signaler un problème',
+  reportNote: 'Une nouvelle page s’ouvre. Rien sur vous n’est envoyé tout seul',
 };

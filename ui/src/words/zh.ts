@@ -315,4 +315,12 @@ export const zh: Words = {
   renderNoRoom: '磁盘空间不足',
   renderBusy: '请先等压缩完成',
   renderOnly: '只能压缩视频和声音',
+  news: '动态',
+  newsNote: '所有新消息都在这里',
+  newsMore: '阅读更多',
+  meet: '了解 Boncuk',
+  meetNote: '网站用图片介绍它能做什么',
+  changes: '各版本的内容',
+  report: '报告问题',
+  reportNote: '会打开一个新页面。不会自动发送您的任何信息',
 };

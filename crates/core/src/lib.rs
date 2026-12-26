@@ -5,6 +5,7 @@ pub mod choice;
 pub mod clips;
 pub mod library;
 pub mod microphone;
+pub mod news;
 pub mod phase;
 pub mod placement;
 pub mod session;

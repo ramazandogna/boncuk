@@ -1,12 +1,12 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { attempt, call, on, type Device, type Keys, type Kind, type Section, type Settings, type Snapshot } from './api';
+import { attempt, call, on, type Device, type Keys, type Kind, type News, type Section, type Settings, type Snapshot } from './api';
 import { command, draw, escape, hint, keyNames, other, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
 import { permit, permits } from './permits';
-import { LANGUAGES, onWindows, speak, speedName, w, type Word } from './words';
+import { day, LANGUAGES, onWindows, speak, speedName, w, type Word } from './words';
 
 const SECTIONS: [Section, Icon][] = [
-  ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['clipboard', 'clipboard'], ['shortcuts', 'keyboard'], ['about', 'info'],
+  ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['clipboard', 'clipboard'], ['shortcuts', 'keyboard'], ['news', 'news'], ['about', 'info'],
 ];
 
 const page = document.getElementById('page')!;
@@ -23,6 +23,8 @@ const PANEL: [keyof Keys, Word][] = [
 ];
 let listening: Slot | null = null;
 let problem = '';
+/** What Boncuk had to say, the newest first. */
+let news: News[] = [];
 
 type Choice = [value: string | number | boolean, label: string, disabled?: boolean];
 
@@ -41,6 +43,10 @@ const toggle = (key: keyof Settings, label: string, note = '') =>
 const pick = (key: keyof Settings, label: string, choices: Choice[], note = '') =>
   `<div class="st pick"><span id="l-${key}">${label}${note ? `<small>${note}</small>` : ''}</span><div class="seg" role="group" aria-labelledby="l-${key}">${choices.map(([value, text, off]) =>
     `<button data-a="pick" data-key="${key}" data-v='${escape(JSON.stringify(value))}' aria-pressed="${value === app.settings[key]}" ${off ? 'disabled' : ''}>${text}</button>`).join('')}</div></div>`;
+
+/** A row that opens one of our own pages in the browser. */
+const opens = (name: string, label: string, note = '') =>
+  `<button class="st" data-a="link" data-v="${name}"><span>${label}${note ? `<small>${note}</small>` : ''}</span><i class="go" aria-hidden="true">↗</i></button>`;
 
 const named = (values: [string, Word][]): Choice[] => values.map(([value, word]) => [value, w(word)]);
 
@@ -116,8 +122,11 @@ const pages: Record<Section, () => string> = {
       + `<div class="st short"><span></span><button class="pl" data-a="usual">${w('keysUsual')}</button></div>`
       + `<h4>${w('keysFixed')}</h4>` + fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${onWindows ? keys.replaceAll('⌘', 'Ctrl+') : keys}</kbd></div>`).join('');
   },
+  news: () => `<small>${w('newsNote')}</small><div class="nw">${news.map(n => `<article><time datetime="${escape(n.date)}">${day(n.date)}</time><b>${escape(n.title)}</b><p>${escape(n.text)}</p>${n.link
+    ? `<button class="pl" data-a="story-link" data-v="${escape(n.id)}">${w('newsMore')}</button>` : ''}</article>`).join('')}</div>${toggle('announcements', w('announcements'))}`,
   about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')}${app.coffee ? '' : ` ${w('coffeeSoon')}`}</p><button class="pl d" data-a="link" data-v="${app.coffee ? 'coffee' : 'project'}">${w(app.coffee ? 'coffee' : 'project')}</button></div></div>
-    ${version()}${warning()}${toggle('updates', w('updates'), w('updatesNote'))}${toggle('announcements', w('announcements'))}
+    ${version()}${warning()}${toggle('updates', w('updates'), w('updatesNote'))}
+    ${opens('site', w('meet'), w('meetNote'))}${opens('changes', w('changes'))}${opens('problem', w('report'), w('reportNote'))}
     <div class="st"><span>${w('madeBy')}<small>Ramazan Doğan</small></span><button class="pl" data-a="story">${w('story')}</button></div>`,
 };
 
@@ -138,12 +147,18 @@ async function set(key: string, value: unknown) {
   }
 }
 
+async function read() {
+  if (section !== 'news') return;
+  const found = await call<News[]>('news');
+  if (found) { news = found; if (section === 'news') render(); }
+}
+
 const close = () => { sound('kapa'); void getCurrentWindow().close(); };
 
 page.addEventListener('click', event => {
   const { a, v = '', key = '' } = (event.target as Element).closest<HTMLElement>('[data-a]')?.dataset ?? {};
   if (a === 'close') close();
-  else if (a === 'section') { section = v as Section; listening = null; problem = ''; sound('tik'); render(); }
+  else if (a === 'section') { section = v as Section; listening = null; problem = ''; sound('tik'); render(); void read(); }
   else if (a === 'pick') void set(key, JSON.parse(v));
   else if (a === 'toggle') void set(v, !app.settings[v as keyof Settings]);
   else if (a === 'listen') { listening = v as typeof listening; problem = ''; render(); }
@@ -154,6 +169,7 @@ page.addEventListener('click', event => {
   else if (a === 'clear') void call('remove_clips', { id: null });
   else if (a === 'usual') void set('keys', {});
   else if (a === 'permit') void permit(v!).then(refresh);
+  else if (a === 'story-link') void call('open_news', { id: v });
   else if (a === 'link') void call('link', { name: v });
   else if (a === 'story') { void call('story'); void getCurrentWindow().close(); }
   else if (a === 'quit') void call('quit');

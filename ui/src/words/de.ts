@@ -315,4 +315,12 @@ export const de: Words = {
   renderNoRoom: 'Auf der Festplatte ist zu wenig Platz',
   renderBusy: 'Erst das Rendern beenden lassen',
   renderOnly: 'Nur Videos und Töne lassen sich rendern',
+  news: 'Neuigkeiten',
+  newsNote: 'Alles Neue bleibt hier',
+  newsMore: 'Weiterlesen',
+  meet: 'Boncuk kennenlernen',
+  meetNote: 'Die Website zeigt mit Bildern, was es kann',
+  changes: 'Was in jeder Version steckt',
+  report: 'Problem melden',
+  reportNote: 'Eine neue Seite öffnet sich. Von selbst wird nichts über Sie gesendet',
 };

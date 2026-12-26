@@ -314,6 +314,14 @@ export const en = {
   renderNoRoom: 'There is not enough room on the disk',
   renderBusy: 'Let the render finish first',
   renderOnly: 'Only videos and sounds can be rendered',
+  news: 'News',
+  newsNote: 'Everything new stays here',
+  newsMore: 'Read more',
+  meet: 'Get to know Boncuk',
+  meetNote: 'The website shows what it does, with pictures',
+  changes: 'What is in each version',
+  report: 'Report a problem',
+  reportNote: 'A new page opens. Nothing about you is sent by itself',
 };
 
 export type Words = Record<keyof typeof en, string>;

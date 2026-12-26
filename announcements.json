@@ -1,1 +1,64 @@
-[]
+[
+  {
+    "id": "windows",
+    "date": "2026-12-27",
+    "link": "https://boncuk.ramazandogna.com/#install",
+    "title": {
+      "tr": "Boncuk Windows’ta",
+      "en": "Boncuk is on Windows",
+      "de": "Boncuk gibt es für Windows",
+      "es": "Boncuk llega a Windows",
+      "fr": "Boncuk arrive sur Windows",
+      "pt": "O Boncuk chegou ao Windows",
+      "ru": "Boncuk теперь в Windows",
+      "ar": "Boncuk على Windows",
+      "hi": "Boncuk अब Windows पर",
+      "zh": "Boncuk 登陆 Windows",
+      "ja": "BoncukがWindowsに登場",
+      "ko": "Boncuk이 Windows에 왔습니다"
+    },
+    "tr": "Aynı boncuk, aynı panel, artık Windows 10 ve 11’de de asılı. Altyazı şimdilik yalnız Mac’te.",
+    "en": "The same bead and the same panel now hang on Windows 10 and 11 too. Captions are only on the Mac for now.",
+    "de": "Dieselbe Perle und dasselbe Fenster hängen jetzt auch in Windows 10 und 11. Untertitel gibt es vorerst nur auf dem Mac.",
+    "es": "La misma cuenta y el mismo panel cuelgan ahora también en Windows 10 y 11. Los subtítulos, por ahora, solo en el Mac.",
+    "fr": "La même perle et le même panneau sont maintenant aussi sur Windows 10 et 11. Les sous-titres restent pour l’instant sur Mac.",
+    "pt": "A mesma conta e o mesmo painel agora também no Windows 10 e 11. As legendas, por enquanto, só no Mac.",
+    "ru": "Та же бусина и та же панель теперь и в Windows 10 и 11. Субтитры пока только на Mac.",
+    "ar": "الخرزة نفسها واللوحة نفسها الآن على Windows 10 و11 أيضًا. الترجمة النصية على الماك فقط في الوقت الحالي.",
+    "hi": "वही मनका और वही पैनल अब Windows 10 और 11 पर भी। कैप्शन फ़िलहाल सिर्फ़ Mac पर हैं।",
+    "zh": "同样的珠子，同样的面板，现在也挂在 Windows 10 和 11 上。字幕目前只在 Mac 上提供。",
+    "ja": "同じ飾り玉、同じパネルがWindows 10と11でも使えます。字幕は今のところMacだけです。",
+    "ko": "같은 구슬과 같은 패널을 이제 Windows 10과 11에서도 씁니다. 자막은 아직 Mac에만 있습니다."
+  },
+  {
+    "id": "hello",
+    "date": "2026-12-26",
+    "link": "https://boncuk.ramazandogna.com",
+    "title": {
+      "tr": "Merhaba, ben Boncuk",
+      "en": "Hello, I am Boncuk",
+      "de": "Hallo, ich bin Boncuk",
+      "es": "Hola, soy Boncuk",
+      "fr": "Bonjour, je suis Boncuk",
+      "pt": "Olá, eu sou o Boncuk",
+      "ru": "Привет, я Boncuk",
+      "ar": "مرحبًا، أنا Boncuk",
+      "hi": "नमस्ते, मैं Boncuk हूँ",
+      "zh": "你好，我是 Boncuk",
+      "ja": "はじめまして、Boncukです",
+      "ko": "안녕하세요, Boncuk입니다"
+    },
+    "tr": "Ekranınızı ve sesinizi kaydeder, büyük dosyaları küçültür, kopyaladıklarınızı saklarım. Ücretsizim, kodum açık. Kayıtlarınız bilgisayarınızdan çıkmaz.",
+    "en": "I record your screen and your voice, make large files small and remember what you copied. I am free and my code is open. Your recordings never leave your computer.",
+    "de": "Ich nehme Bildschirm und Stimme auf, mache große Dateien klein und merke mir, was Sie kopieren. Ich bin kostenlos und quelloffen. Ihre Aufnahmen verlassen Ihren Computer nicht.",
+    "es": "Grabo tu pantalla y tu voz, reduzco archivos grandes y recuerdo lo que copias. Soy gratis y de código abierto. Tus grabaciones no salen de tu ordenador.",
+    "fr": "J’enregistre votre écran et votre voix, j’allège les gros fichiers et je retiens ce que vous copiez. Je suis gratuit et mon code est ouvert. Vos enregistrements ne quittent pas votre ordinateur.",
+    "pt": "Gravo sua tela e sua voz, reduzo arquivos grandes e lembro o que você copiou. Sou gratuito e de código aberto. Suas gravações não saem do seu computador.",
+    "ru": "Я записываю экран и голос, уменьшаю большие файлы и помню, что вы копировали. Я бесплатный, и мой код открыт. Ваши записи не покидают компьютер.",
+    "ar": "أسجل شاشتك وصوتك، وأصغّر الملفات الكبيرة، وأتذكر ما نسخته. أنا مجاني ومفتوح المصدر. تسجيلاتك لا تغادر حاسوبك.",
+    "hi": "मैं आपकी स्क्रीन और आवाज़ रिकॉर्ड करता हूँ, बड़ी फ़ाइलें छोटी करता हूँ और कॉपी की हुई चीज़ें याद रखता हूँ। मैं मुफ़्त और ओपन सोर्स हूँ। आपकी रिकॉर्डिंग आपके कंप्यूटर से बाहर नहीं जाती।",
+    "zh": "我录制屏幕和声音，把大文件变小，还记得您复制过的内容。我免费且开源。您的录制内容不会离开您的电脑。",
+    "ja": "画面と声を録り、大きなファイルを小さくし、コピーしたものを覚えておきます。無料でオープンソースです。録画と録音がパソコンの外に出ることはありません。",
+    "ko": "화면과 목소리를 기록하고, 큰 파일을 줄이고, 복사한 것을 기억합니다. 무료이고 오픈 소스입니다. 기록은 컴퓨터 밖으로 나가지 않습니다."
+  }
+]

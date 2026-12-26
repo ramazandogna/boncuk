@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use boncuk_core::library::Media;
+use boncuk_core::news::News;
 use boncuk_core::phase::Kind;
 use boncuk_core::settings::{CaptionLanguage, write_atomically};
 use boncuk_host::captions::{self, Line};
@@ -77,6 +78,8 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         link,
         story,
         end_story,
+        news,
+        open_news,
         permit,
         permit_documents,
         make_default,
@@ -420,7 +423,22 @@ fn link(name: String) {
         "author" => system::open_link("https://ramazandogna.com"),
         "coffee" => COFFEE.into_iter().for_each(system::open_link),
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
+        "site" => system::open_link("https://boncuk.ramazandogna.com"),
+        "changes" => system::open_link("https://github.com/ramazandogna/boncuk/blob/main/CHANGELOG.md"),
+        "problem" => system::open_link("https://github.com/ramazandogna/boncuk/issues/new"),
         _ => {}
+    }
+}
+
+#[tauri::command(async)]
+fn news(app: Shared) -> Vec<News> {
+    app.news(true)
+}
+
+#[tauri::command(async)]
+fn open_news(app: Shared, id: String) {
+    if let Some(link) = app.news(false).into_iter().find(|n| n.id == id).and_then(|n| n.link) {
+        system::open_link(&link);
     }
 }
 

@@ -315,4 +315,12 @@ export const pt: Words = {
   renderNoRoom: 'Não há espaço suficiente no disco',
   renderBusy: 'Espere o render terminar',
   renderOnly: 'Só vídeos e sons podem ser renderizados',
+  news: 'Novidades',
+  newsNote: 'Tudo o que é novo fica aqui',
+  newsMore: 'Ler mais',
+  meet: 'Conheça o Boncuk',
+  meetNote: 'O site mostra com imagens o que ele faz',
+  changes: 'O que há em cada versão',
+  report: 'Relatar um problema',
+  reportNote: 'Uma nova página se abre. Nada sobre você é enviado sozinho',
 };

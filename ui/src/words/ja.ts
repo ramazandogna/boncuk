@@ -315,4 +315,12 @@ export const ja: Words = {
   renderNoRoom: 'ディスクの空きが足りません',
   renderBusy: '先に変換を終わらせてください',
   renderOnly: '動画と音声だけ変換できます',
+  news: 'お知らせ',
+  newsNote: '新しいことはすべてここに残ります',
+  newsMore: '続きを読む',
+  meet: 'Boncukを知る',
+  meetNote: 'できることを写真つきで紹介しています',
+  changes: '各バージョンの内容',
+  report: '問題を報告',
+  reportNote: '新しいページが開きます。情報が自動で送られることはありません',
 };

@@ -315,4 +315,12 @@ export const tr: Words = {
   renderNoRoom: 'Diskte yeterli yer yok',
   renderBusy: 'Önce render bitsin',
   renderOnly: 'Buraya yalnız video ve ses bırakılır',
+  news: 'Duyurular',
+  newsNote: 'Yeni olan her şey burada durur',
+  newsMore: 'Devamını oku',
+  meet: 'Boncuk’u tanıyın',
+  meetNote: 'Neler yaptığını resimleriyle anlatan site',
+  changes: 'Sürüm notları',
+  report: 'Sorun bildir',
+  reportNote: 'Yeni bir sayfa açılır. Hiçbir bilginiz kendiliğinden gitmez',
 };

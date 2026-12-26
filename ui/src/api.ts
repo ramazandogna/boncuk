@@ -59,7 +59,9 @@ export type Grant = 'granted' | 'unasked' | 'denied';
 export type Keys = Record<'record' | 'pause' | 'back' | 'listen' | 'undo' | 'microphone' | 'macSound' | 'camera' | 'picture', string>;
 
 /** The pages of the settings. */
-export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'clipboard' | 'shortcuts' | 'about';
+export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'clipboard' | 'shortcuts' | 'news' | 'about';
+/** `link` is only true or false: the page asks for it by the id. */
+export interface News { id: string; date: string; title: string; text: string; link: boolean }
 
 export type Clip = { id: number; path: string | null } & (
   { kind: 'text'; text: string } | { kind: 'picture'; width: number; height: number } | { kind: 'files'; paths: string[] });
