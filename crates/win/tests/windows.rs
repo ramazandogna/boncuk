@@ -18,7 +18,9 @@ use boncuk_win::render::{Choice, Codec, Goal, Plan, Sound};
 use boncuk_win::shrink::{self, Level};
 use boncuk_win::view::{Desk, Main, Sheet, rect};
 use boncuk_win::{clipboard, media, system};
-use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
+use windows::Win32::Foundation::RECT;
+use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, FindWindowW, GetWindowRect, MSG, PM_REMOVE, PeekMessageW};
+use windows::core::PCWSTR;
 
 /// Windows need their messages, or they do not draw.
 fn wait(seconds: f64, mut each: impl FnMut(f64)) {
@@ -140,6 +142,70 @@ fn a_recording_shows_what_it_should_and_can_be_made_smaller() {
     assert!(r > 150 && g < 90 && b < 90, "the copy has other colours: {r} {g} {b}");
     let stopped = plan.run(&spoken, &folder.path().join("draft"), folder.path(), "stopped", |_| false);
     assert_eq!(stopped.unwrap_err(), shrink::STOPPED);
+}
+
+/// A window of another app: Boncuk leaves its own out.
+struct Other(std::process::Child, String);
+
+impl Other {
+    fn open(name: &str, tint: &str, place: (i32, i32, i32, i32), on_top: bool) -> Self {
+        let (x, y, w, h) = place;
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = '{name}'; \
+             $f.BackColor = '{tint}'; $f.StartPosition = 'Manual'; $f.SetBounds({x}, {y}, {w}, {h}); \
+             $f.TopMost = ${on_top}; [void]$f.ShowDialog()"
+        );
+        Self(std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).spawn().unwrap(), name.into())
+    }
+
+    fn target(&self, desk: &Desk) -> Target {
+        let name: Vec<u16> = self.1.encode_utf16().chain([0]).collect();
+        for _ in 0..200 {
+            if let Ok(window) = unsafe { FindWindowW(None, PCWSTR(name.as_ptr())) } {
+                wait(1.0, |_| {});
+                let mut r = RECT::default();
+                unsafe { GetWindowRect(window, &mut r) }.unwrap();
+                let point = |v: i32| v as f64 / desk.scale;
+                let frame = rect(point(r.left), point(r.top), point(r.right - r.left), point(r.bottom - r.top));
+                return Target::Window { id: window.0 as usize as u32, frame };
+            }
+            wait(0.1, |_| {});
+        }
+        panic!("{} did not open", self.1);
+    }
+}
+
+impl Drop for Other {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+    }
+}
+
+#[test]
+fn a_recorded_window_shows_nothing_that_lies_over_it() {
+    let desk = Desk::find(Main::new().unwrap()).unwrap();
+    let below = Other::open("Boncuk test below", "Red", (60, 60, 500, 400), false);
+    let target = below.target(&desk);
+    let above = Other::open("Boncuk test above", "Blue", (160, 160, 300, 200), true);
+    above.target(&desk);
+    let folder = tempfile::tempdir().unwrap();
+    let options = Options {
+        target,
+        frame_rate: 30,
+        quality: Quality::High,
+        resolution: Resolution::Full,
+        show_cursor: false,
+        microphone: None,
+        use_microphone: false,
+        use_mac_sound: false,
+    };
+    let recording = Recording::start(folder.path(), options, &[], |e| panic!("{e}")).unwrap();
+    wait(2.0, |_| {});
+    recording.stop().unwrap();
+    let picture = folder.path().join(session::PICTURE);
+    println!("a window: {:?}", media::describe(&picture).unwrap());
+    let (r, g, b) = colour_at(&picture, 0.5, 0.5);
+    assert!(r > 150 && g < 90 && b < 90, "over the window lies {r} {g} {b}");
 }
 
 #[test]

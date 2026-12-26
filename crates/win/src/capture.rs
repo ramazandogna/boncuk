@@ -162,7 +162,7 @@ impl Recording {
     ) -> Result<Self> {
         ready()?;
         let on_error: Arc<dyn Fn(String) + Send + Sync> = Arc::new(on_error);
-        let place = Place::of(options.target)?;
+        let place = Place::of(options.target, keep)?;
         let size = size_of(&options, place.width(), place.height());
 
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
@@ -198,10 +198,7 @@ impl Recording {
             on_error: on_error.clone(),
         });
         hide_ours(keep)?;
-        if let Target::Window { id, .. } = options.target {
-            // What lies over the window would be recorded instead of it.
-            let _ = unsafe { SetForegroundWindow(HWND(id as i32 as isize as *mut _)) };
-        }
+        bring_forward(options.target, keep);
 
         let (knock, knocks) = mpsc::channel();
         let (told, answer) = mpsc::channel();
@@ -293,8 +290,13 @@ impl Recording {
 
     /// Changes which of our windows are in the picture.
     pub fn set_windows(&self, keep: &[WindowId]) -> Result<()> {
-        *self.sink.keep.lock().unwrap() = keep.to_vec();
-        hide_ours(keep)
+        let before = std::mem::replace(&mut *self.sink.keep.lock().unwrap(), keep.to_vec());
+        hide_ours(keep)?;
+        if before.is_empty() != keep.is_empty() && matches!(self.options.target, Target::Window { .. }) {
+            bring_forward(self.options.target, keep);
+            let _ = self.knock.send(Knock::Place(Place::of(self.options.target, keep)?));
+        }
+        Ok(())
     }
 
     /// Keeps a recorded window in view after it was moved.
@@ -304,7 +306,8 @@ impl Recording {
             return Ok(());
         }
         self.options.target = Target::Window { id, frame };
-        let _ = self.knock.send(Knock::Place(Place::of(self.options.target)?));
+        let keep = self.sink.keep.lock().unwrap().clone();
+        let _ = self.knock.send(Knock::Place(Place::of(self.options.target, &keep)?));
         Ok(())
     }
 
@@ -385,15 +388,23 @@ fn listen(sink: Arc<Sink>) -> Result<cpal::Stream> {
 struct Place {
     display: u32,
     part: RECT,
+    /// The window that can be recorded by itself, whatever lies over it.
+    window: Option<u32>,
 }
 
 impl Place {
-    fn of(target: Target) -> Result<Self> {
+    /// The camera and the picture in `keep` lie over the window, so with them the place of
+    /// the window on the display is recorded.
+    fn of(target: Target, keep: &[WindowId]) -> Result<Self> {
+        let window = match target {
+            Target::Window { id, .. } if keep.is_empty() => Some(id),
+            _ => None,
+        };
         let whole = |r: RECT| RECT { left: 0, top: 0, right: r.right - r.left, bottom: r.bottom - r.top };
         let frame = match target {
             Target::Display(id) => {
                 let desk = desks().into_iter().find(|d| d.id == id).ok_or("the display is gone")?;
-                return Ok(Self { display: id, part: whole(desk.pixels()) });
+                return Ok(Self { display: id, part: whole(desk.pixels()), window });
             }
             Target::Window { frame, .. } | Target::Region(frame) => frame,
         };
@@ -408,7 +419,7 @@ impl Place {
         if part.right - part.left < 2 || part.bottom - part.top < 2 {
             return Err("this is outside every display".into());
         }
-        Ok(Self { display: desk.id, part })
+        Ok(Self { display: desk.id, part, window })
     }
 
     fn width(&self) -> u32 {
@@ -430,9 +441,18 @@ fn size_of(options: &Options, width: u32, height: u32) -> (u32, u32) {
     (even(width), even(height))
 }
 
-/// The pictures of one display as Windows gives them.
+/// What lies over the window would be recorded with it, unless the window is recorded by itself.
+fn bring_forward(target: Target, keep: &[WindowId]) {
+    if let (Target::Window { id, .. }, false) = (target, keep.is_empty()) {
+        let _ = unsafe { SetForegroundWindow(HWND(id as i32 as isize as *mut _)) };
+    }
+}
+
+/// The pictures of one display or one window as Windows gives them.
 struct Eye {
     place: Place,
+    /// It sees the window of the place and nothing else.
+    alone: bool,
     device: IDirect3DDevice,
     pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
@@ -446,7 +466,11 @@ impl Eye {
             let device: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&chip)?.cast()?;
             let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
             let monitor = HMONITOR(place.display as i32 as isize as *mut _);
-            let item: GraphicsCaptureItem = interop.CreateForMonitor(monitor)?;
+            // Some windows do not let themselves be recorded. Then their place is.
+            let window = place.window.map(|id| HWND(id as i32 as isize as *mut _));
+            let window = window.and_then(|w| interop.CreateForWindow::<GraphicsCaptureItem>(w).ok());
+            let alone = window.is_some();
+            let item = window.map_or_else(|| interop.CreateForMonitor::<GraphicsCaptureItem>(monitor), Ok)?;
             let size = item.Size()?;
             let form = DirectXPixelFormat::B8G8R8A8UIntNormalized;
             let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, form, 2, size)?;
@@ -459,9 +483,26 @@ impl Eye {
             // Windows 11 can leave out the yellow line around the screen.
             let _ = session.SetIsBorderRequired(false);
             session.StartCapture()?;
-            windows::core::Result::Ok(Self { place, device, pool, session, size })
+            windows::core::Result::Ok(Self { place, alone, device, pool, session, size })
         };
         make().map_err(text)
+    }
+
+    /// Whether another place needs no other pictures than these.
+    fn sees(&self, place: Place) -> bool {
+        place.window == self.place.window && (self.alone || place.display == self.place.display)
+    }
+
+    /// The part of a picture that is wanted.
+    fn part(&self, texture: &ID3D11Texture2D) -> RECT {
+        if !self.alone {
+            return self.place.part;
+        }
+        // The first picture of a window that grew still has the old size.
+        let mut about = D3D11_TEXTURE2D_DESC::default();
+        unsafe { texture.GetDesc(&mut about) };
+        let least = |a: i32, b: u32| a.min(b as i32).max(2);
+        RECT { left: 0, top: 0, right: least(self.size.Width, about.Width), bottom: least(self.size.Height, about.Height) }
     }
 
     /// The newest picture and its time.
@@ -473,7 +514,7 @@ impl Eye {
         let frame = newest?;
         let size = frame.ContentSize().ok()?;
         if size != self.size && size.Width > 0 && size.Height > 0 {
-            // The display has another resolution now.
+            // The display has another resolution now, or the window another size.
             self.size = size;
             let _ = self.pool.Recreate(&self.device, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
         }
@@ -511,10 +552,10 @@ fn take_pictures(
             match knocked {
                 Knock::Frame => fresh = true,
                 Knock::Stop => return,
-                Knock::Place(place) if place.display == eye.place.display => eye.place = place,
+                Knock::Place(place) if eye.sees(place) => eye.place = place,
                 Knock::Place(place) => match Eye::open(gpu, place, cursor, knock.clone()) {
                     Ok(other) => eye = other,
-                    Err(error) => eprintln!("the window is on a display that cannot be seen: {error}"),
+                    Err(error) => eprintln!("the window cannot be seen: {error}"),
                 },
             }
         }
@@ -537,7 +578,7 @@ fn take_pictures(
         let seen = if fresh { eye.look() } else { None };
         let mut place = None;
         if let Some((texture, _frame, time)) = seen {
-            match turner.turn(gpu, &texture, eye.place.part) {
+            match turner.turn(gpu, &texture, eye.part(&texture)) {
                 Ok(Some(image)) => {
                     let mut state = sink.state.lock().unwrap();
                     state.timeline.start(time);

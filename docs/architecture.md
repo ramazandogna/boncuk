@@ -57,7 +57,7 @@ Status: written and compiled for Windows, **not run there yet**. `.github/workfl
 |---|---|---|
 | Bead, camera, tools | Layered windows, drawn by `resvg` | Drawn by the processor, and only when something moves |
 | Panel | WebView2 | No glass that follows round corners, so the panes are nearly solid |
-| Screen | Windows.Graphics.Capture of a display, cut to the choice | A recorded window is what is on the screen in its place. What covers it is recorded too |
+| Screen | Windows.Graphics.Capture of a display or a window | With the camera or the picture on, a recorded window is what is on the screen in its place, and what covers it is recorded too |
 | Our windows stay out | `WDA_EXCLUDEFROMCAPTURE`, checked again every second | Needs Windows 10 version 2004. While recording, other recorders do not see Boncuk either |
 | Computer sound | WASAPI loopback through `cpal` | Boncuk's own sounds are not left out |
 | Encoding | Media Foundation, H.264 | H.265 only for renders, and only where the graphics chip writes it. AAC at 96, 128 or 192 kbps |
