@@ -1,6 +1,6 @@
 # Design
 
-The source of truth is the [prototype](../design/prototype/index.html). The [screens](../design/screens) are rendered from it.
+The source of truth is the app: `ui/src/style.css` and the pages next to it. The [screens](../design/screens) are pictures of those pages. The [prototype](../design/prototype/index.html) is the first drawing, from before the app, and is no longer kept up to date.
 
 ## Idea
 
@@ -57,11 +57,11 @@ Nine sounds, all the same piece of glass at different pitches, 0.07 to 0.42 seco
 
 ## Changing the design
 
-1. Edit `design/prototype/index.html` and check it in light and dark.
-2. Render the screens again:
+1. Edit the pages in `ui/src` and check them in light and dark.
+2. Make the pictures again. This needs `playwright-core`, which is not part of the project; `PLAYWRIGHT` says where it is. With the folder of the website as an argument, its pictures are renewed too:
 
 ```bash
-node design/tools/screens.mjs
+pnpm ui:build && PLAYWRIGHT=<folder> node design/tools/screens.mjs [website]
 ```
 
-3. Commit the prototype and the screens together. Sounds are made with `python3 design/tools/sounds.py design/prototype/s`.
+3. Commit the pages and the pictures together. Sounds are made with `python3 design/tools/sounds.py design/prototype/s`.

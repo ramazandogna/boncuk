@@ -1,64 +1,67 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="Kırmızı ipte kobalt cam boncuk"></p>
 <h1 align="center">Boncuk</h1>
 <p align="center">Mac'inizin çentiğine asılan küçük ekran ve ses kaydedici.</p>
-<p align="center"><a href="README.md">English</a> · <a href="docs/features.md">Özellikler</a> · <a href="docs/architecture.md">Mimari</a> · <a href="docs/design.md">Tasarım</a> · <a href="docs/roadmap.md">Yol haritası</a> · <a href="CONTRIBUTING.md">Katkı</a></p>
-
-> **Durum: uygulama çalışıyor ama yayımlanmadı.** Henüz imzalı bir indirme yok. [Kendiniz derleyebilir](CONTRIBUTING.md#build-and-run) ya da prototipi açabilirsiniz. Nelerin denendiği, nelerin denenmediği [yol haritasında](docs/roadmap.md) yazıyor.
+<p align="center"><b><a href="https://boncuk.ramazandogna.com">v0.1 sürümünü indirin</a></b> · <a href="CHANGELOG.md">Hangi sürümde ne var</a> · <a href="README.md">English</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="design/screens/dark/desktop.webp">
-  <img src="design/screens/light/desktop.webp" alt="Çentikten sarkan boncuk, açık panel ve köşede yuvarlak kamera">
+  <source media="(prefers-color-scheme: dark)" srcset="design/screens/desktop-tr-dark.webp">
+  <img src="design/screens/desktop-tr-light.webp" alt="Çentikten sarkan boncuk ve açık paneli">
 </picture>
-
-## Neden
 
 Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu boncuk da çentikte durur, siz isteyince ekranınıza bakar.
 
-Kayıt uygulamalarının çoğu ya koca bir düzenleme programı ya da tek bir düğme. Boncuk aradaki işi yapar:
+- **Bir cümleyi yanlış söylediniz.** Seçip yeniden söyleyin. Düzenleme programı gerekmez.
+- **Dosya göndermek için çok büyük.** Boyutu söyleyin, o sığdırsın.
+- **Bir saat önce bir şey kopyalamıştınız.** Tek tuşla geri gelir.
 
-- **Bir cümleyi yanlış söylediniz.** Seçip yeniden söyleyin ya da atın. Düzenleme programı gerekmez.
-- **Ekranda yüzünüz ve bir görsel olsun istiyorsunuz.** Sürükleyin, boyutlandırın, ızgaraya oturtun, kayıt sürerken açıp kapatın.
-- **Dosya göndermek için çok büyük.** Küçültün, aynı görünsün.
+## Kurulum
+
+1. `.dmg` dosyasını [boncuk.ramazandogna.com](https://boncuk.ramazandogna.com) adresinden indirin. Aynı dosya hem Apple silicon hem Intel için, macOS 14 ve sonrasında çalışır.
+2. Boncuk'u Uygulamalar'a sürükleyip açın.
+3. Bu sürüm henüz Apple'a kayıtlı olmadığı için ilk açılışı macOS durdurur. Bitti'ye basın; Sistem Ayarları, Gizlilik ve Güvenlik bölümünde **Yine de Aç**'ı seçin. Bunu yalnız bir kez yaparsınız.
+
+İsterseniz [kendiniz derleyin](CONTRIBUTING.md#build-and-run). Windows sürümü henüz yok.
 
 ## Neler yapıyor
 
 | | |
 |---|---|
-| **Ekran** | Bütün ekran, tek pencere ya da seçtiğiniz alan. Saniyede 30, 60 veya 120 kare. Duraklatma. |
-| **Ses** | Kayıt sırasında açılıp kapanan mikrofon ve Mac sesi. Beş kademe gürültü engelleme, YouTube ya da anlatım için ses seviyesi. |
-| **Hata düzeltme** | Üstüne kaydet, yeniden söyle, at, geri al. İlk kayıt hiç değişmez. |
-| **Kamera ve görsel** | Dört kamera biçimi, en boy oranı bozulmayan boyutlandırma, dokuz konum, ızgara ve mıknatıs. |
-| **Oynatıcı** | Video, ses ve görsel. Çift tıkla tam ekran, hız, rakamlarla sarma, cihazda üretilen altyazı. |
+| **Ekran** | Bütün ekran, tek pencere ya da bir alan; saniyede 30, 60 veya 120 kare. Duraklatma, sürdürme, on saniye geri. |
+| **Ses** | Bir kısmı yeniden söyle, üstüne kaydet, at, geri al. Ham kayıt hiç değişmez. Gürültü temizliği, YouTube ya da anlatım için seviye. |
+| **Kamera ve görsel** | Dört kamera biçimi, dokuz konum, ızgara ve mıknatıs; kayıt sürerken açılıp kapanır. |
+| **Render** | Video ya da ses bırakın; ne kadar küçüleceğini söyleyin ya da çözünürlüğü, H.265 veya H.264'ü, kareyi ve sesi seçin. |
 | **Küçültme** | Yeni dosya kaydedilmeden önce aslıyla karşılaştırılır. |
+| **Pano** | Kopyaladığınız yazı, görsel ve dosyalar her uygulamada tek tuş uzakta. |
+| **Oynatıcı** | Hız, rakamlarla sarma, tam ekran, Mac'te üretilen altyazı (macOS 26). |
 | **Gizlilik** | Hesap, sunucu, takip yok. Kayıtlar Mac'inizde kalır. |
 
-Ayrıntılı belgeler, herkes katkı verebilsin diye İngilizce: [özellikler](docs/features.md), [mimari](docs/architecture.md), [tasarım](docs/design.md).
+Her birinin ayrıntısı [docs/features.md](docs/features.md) içinde. Ayrıntılı belgeler, herkes katkı verebilsin diye İngilizce.
 
-## Ekranlar
-
-| Hazır | Onay | Kayıt |
+| Hazır | Onay | Render |
 |---|---|---|
-| ![Ekran sekmesi](design/screens/light/screen.webp) | ![Kayıttan önce onay](design/screens/light/confirm.webp) | ![Kayıt çubuğu](design/screens/light/recording.webp) |
-| **Hatayı düzeltme** | **Kayıtlar** | **Kamera** |
-| ![Ses kaydında seçili kısım](design/screens/light/voice-select.webp) | ![Kayıtlar](design/screens/light/library.webp) | ![Izgarada kamera](design/screens/light/camera.webp) |
+| ![Ekran sekmesi](design/screens/screen-tr-light.webp) | ![Kayıttan önce onay](design/screens/confirm-tr-light.webp) | ![10 MB'a render edilecek bir video](design/screens/render-tr-light.webp) |
+| **Yeniden söyle** | **Kayıtlar** | **İlk açılış** |
+| ![Ses kaydında seçili kısım](design/screens/voice-tr-light.webp) | ![Kayıtlar](design/screens/library-tr-light.webp) | ![Dil seçimi](design/screens/language-tr-light.webp) |
 
-Bütün ekranlar, açık ve koyu: [design/screens](design/screens).
+![Pano geçmişi](design/screens/clips-tr-light.webp)
 
-## Prototipi deneyin
+## Kısayollar
 
-Prototip, hiçbir şey kurmadan açılan tek bir HTML dosyası. Arayüzü gösterir, sesleri çalar; kayıt yapmaz.
+| Tuş | İş |
+|---|---|
+| ⌃⌥B · ⌃⌥R · ⌃⌥V | Her uygulamadan: Boncuk'u aç · başlat ya da durdur · pano |
+| ⌘1 … ⌘5 | Ekran, ses, kayıtlar, render, pano |
+| ⌘R · ⌘P · ⌘J | Başlat ya da durdur · duraklat · on saniye geri |
+| ⌘M ⌘S ⌘K ⌘G | Mikrofon, Mac sesi, kamera, görsel |
 
-```bash
-git clone https://github.com/ramazandogna/boncuk.git
-open boncuk/design/prototype/index.html
-```
+Tuşları ayarlardan değiştirebilirsiniz.
 
-Tarayıcı bazı ⌘ kısayollarını kendine ayırır. Prototipte ⌘ yerine ⌃ kullanın.
+## Neyle yapıldı
+
+Rust ve [Tauri 2](https://tauri.app); panel için yalın TypeScript; kayıt, kodlama ve altyazı için macOS'un kendi araçları. Nedenleri [mimaride](docs/architecture.md), görünüşü [tasarımda](docs/design.md), neyin denenip neyin denenmediği [yol haritasında](docs/roadmap.md).
 
 ## Katkı
 
-Kod, çeviri, çentiksiz Mac'te deneme ve tasarım görüşü: hepsi değerli. [CONTRIBUTING.md](CONTRIBUTING.md) ile başlayın. Türkçe de yazabilirsiniz.
+Bir tuhaflık mı gördünüz? Hangi Mac, hangi macOS ve hangi Boncuk sürümü olduğunu yazıp bir issue açın; Türkçe de olur. Kod, çeviri, Intel ya da çentiksiz Mac'te deneme değerli: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Yapan
-
-[Ramazan Doğan](https://ramazandogna.com). [MIT lisansı](LICENSE).
+Yapan: [Ramazan Doğan](https://ramazandogna.com). [MIT lisansı](LICENSE).

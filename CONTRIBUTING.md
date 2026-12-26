@@ -4,7 +4,7 @@ Thank you for looking. You can write in English or Turkish.
 
 ## Where help is useful now
 
-The app works from recording to shrinking, and is not released yet. The open boxes in the [roadmap](docs/roadmap.md) say what has not been tried or built. Also useful:
+Version 0.1 is out, and people are trying it for the first time. The open boxes in the [roadmap](docs/roadmap.md) say what has not been tried or built. Also useful:
 
 - Testing on Macs without a notch and on Intel Macs
 - Reviewing the English and Turkish words
@@ -51,6 +51,6 @@ scripts/trial.sh stop
 
 ## Design
 
-The [prototype](design/prototype/index.html) comes first, then the app. How to change it is in [docs/design.md](docs/design.md#changing-the-design).
+The app itself is the source of truth. How to change its look is in [docs/design.md](docs/design.md#changing-the-design).
 
 By contributing you agree that your work is released under the [MIT licence](LICENSE).

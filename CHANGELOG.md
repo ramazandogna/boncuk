@@ -1,0 +1,35 @@
+# Versions
+
+Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
+
+- **Major** changes something you rely on. `1.0.0` will be the first version that we call finished.
+- **Minor** adds something new. `0.1` to `0.2`.
+- **Patch** only repairs. `0.1.0` to `0.1.1`.
+
+Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
+
+## 0.1.0 (26 December 2026)
+
+The first public version, for trying out and telling us what is wrong. For macOS 14 or later, on Apple silicon and Intel.
+
+**Recording**
+- Screen: the whole display, a window or an area, at 30, 60 or 120 frames a second, in full size, 1440p, 1080p or 720p
+- Microphone and Mac sound on their own tracks, camera and a picture on top
+- Voice: say one part again, record over, cut, undo. The original take never changes
+- Pause, ten seconds back, and a recording that survives a crash
+
+**Files**
+- Render: drop a video or a sound and choose a size, or the resolution, H.265 or H.264, frames and sound
+- Shrink: smaller copies that are compared with the original first
+- Library and player with speed, full screen and captions made on the Mac (captions need macOS 26)
+- Clipboard history for text, pictures and files
+
+**The bead**
+- Hangs from the notch or the menu bar, follows the pointer, turns red while it records
+- Twelve languages. The first start asks for yours, with the Mac's language already chosen
+- Looks for a new version once a day, and installs it only when you say so
+
+**Known limits**
+- The app is not registered with Apple yet, so macOS stops the first start. Allow it once in System Settings, Privacy & Security, Open Anyway
+- Tried on one Mac with M2 Pro and macOS 27. The Intel half was only started there through Rosetta, never on a real Intel Mac
+- There is no Windows version

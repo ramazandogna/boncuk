@@ -23,6 +23,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 ## First run
 
+- The first page asks for the language. The Mac's own is already chosen, or English when Boncuk does not speak it. **1.0**
 - One page says what Boncuk is: it records the screen, records the voice and remembers what you copy. Two more show how, and then the bead gets its place. **1.0**
 - Only the two permissions that every recording needs are asked for at the start: screen and microphone. Each has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
 - The camera and the Documents folder are asked for the first time they are used. **1.0**
