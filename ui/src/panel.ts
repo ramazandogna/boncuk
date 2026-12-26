@@ -3,7 +3,7 @@ import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, logo, type Eye, type Icon } from './icons';
 import { complete, permit, permits } from './permits';
 import { awaitsFile, hover, progress, renderActions, renderPage, setUp, take as takeFile } from './render';
-import { clock, decimal, isWord, lower, size, speak, w, type Word } from './words';
+import { clock, decimal, isWord, LANGUAGES, lower, size, speak, w, type Word } from './words';
 
 /** Bars of the waveform for each second. The same number is in the core. */
 const RATE = 12;
@@ -223,8 +223,14 @@ const libraryPage = () => card(`${list.length ? `<div class="li" data-scroll>${l
   return `<div class="it"><button data-a="open" data-v="${path}">${thumb(e)}<span><b>${name}</b><small>${about}, ${size(e.bytes)}</small></span></button><button class="ib" data-a="reveal" data-v="${path}" title="${w('reveal')}" aria-label="${name}: ${lower(w('reveal'))}">${icon('folder')}</button><button class="ib" data-a="remove" data-v="${path}" aria-label="${name}: ${lower(w('remove'))}">${icon('trash')}</button></div>`;
 }).join('')}</div>` : `<div class="sb" style="margin:auto">${w('empty')}</div>`}<button class="dr" data-a="choose">${w('openOther')}</button>`);
 
-/** Steps of the story: what it is, two to read, the permissions, and where to hang the bead. */
-const PERMITS = 3, HANG = 4;
+/** Steps of the story: the language, what it is, two to read, the permissions, and where to
+ *  hang the bead. */
+const TONGUE = 0, INTRO = 1, PERMITS = 4, HANG = 5;
+
+/** The Mac's language is chosen already, or English when Boncuk does not speak it. */
+const tonguePage = () => `<div class="story gl" data-glass><h2>${w('language')}</h2><div class="tongues" role="group" aria-label="${w('language')}">${LANGUAGES.map(([code, name]) =>
+  `<button data-a="tongue" data-v="${code}" lang="${code}" aria-pressed="${code === app.tongue}">${name}</button>`).join('')}</div>
+  <div class="pr"><button class="pl d" data-a="story" data-v="${INTRO}" ${keyed('Enter')}>${w('next')}</button></div>${dots(TONGUE)}</div>`;
 
 function permitsPage(alone: boolean) {
   const all = complete(app), again = askedScreen && app.permissions.screen !== 'granted';
@@ -240,13 +246,14 @@ const JOBS: [Icon, Word, Word][] = [['screen', 'screen', 'introScreen'], ['micro
 const dots = (step: number) => `<div class="dt" aria-hidden="true">${Array.from({ length: HANG + 1 }, (_, i) => `<i class="${i === step ? 'a' : ''}"></i>`).join('')}</div>`;
 
 function storyPage(step: number) {
+  if (step === TONGUE) return tonguePage();
   if (step === PERMITS) return permitsPage(false);
-  const [title, text] = ([['introTitle', 'introText'], ['story2', 'story2Text'], ['story3', 'story3Text'], , ['story4', 'story4Text']] as const)[step]!;
-  return `<div class="story gl" data-glass><h2>${w(title)}</h2><p>${w(text)}</p>${step ? '' : `<div class="three">${JOBS.map(([sign, name, what]) =>
+  const [title, text] = ([, ['introTitle', 'introText'], ['story2', 'story2Text'], ['story3', 'story3Text'], , ['story4', 'story4Text']] as const)[step]!;
+  return `<div class="story gl" data-glass><h2>${w(title)}</h2><p>${w(text)}</p>${step !== INTRO ? '' : `<div class="three">${JOBS.map(([sign, name, what]) =>
     `<div><span class="orb">${icon(sign)}</span><b>${w(name)}</b><small>${w(what)}</small></div>`).join('')}</div>`}<div class="pr">${step < HANG
     ? `<button class="pl" data-a="story" data-v="${PERMITS}">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
     : `<button class="pl" data-a="hang" data-v="left">${w('toLeft')}</button>${app.notch ? `<button class="pl d" data-a="hang" data-v="notch">${w('toNotch')}</button>` : ''}<button class="pl${app.notch ? '' : ' d'}" data-a="hang" data-v="right">${w('toRight')}</button>`}</div>
-    ${dots(step)}${step ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
+    ${dots(step)}${step !== INTRO ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
 }
 
 /** People who had Boncuk before get the permissions once, on their own. */
@@ -339,7 +346,7 @@ async function refresh() {
   speak(app.tongue);
   started = performance.now() - app.seconds * 1000;
   if (!was) {
-    story = app.settings.storySeen ? null : Number(localStorage.getItem('step') ?? 0);
+    story = app.settings.storySeen ? null : Number(localStorage.getItem('step') ?? TONGUE);
     localStorage.removeItem('step');
   }
   if (app.waiting === 'record') setTimeout(record);
@@ -548,6 +555,7 @@ const actions: Record<string, (value: string) => unknown> = {
     return call('restart');
   },
   permitted: () => call('set', { key: 'permissionsSeen', value: true }),
+  async tongue(value) { sound('sec'); await call('set', { key: 'language', value }); await refresh(); },
   story(value) { story = +value; sound('tik'); render(); },
   async hang(value) {
     story = null;
@@ -606,7 +614,7 @@ export async function start() {
   });
   on('record', record);
   on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
-  on('story', () => { story = 0; render(); });
+  on('story', () => { story = INTRO; render(); });
   on('level', level);
   on('head', head => Object.assign(take, { head, selection: null, fresh: null }));
   on('count', left => { count = left; if (phase() === 'starting') render(); });
