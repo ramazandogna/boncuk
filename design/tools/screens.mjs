@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright-core');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const pages = path.join(root, 'ui/dist'), out = path.join(root, 'design/screens'), site = process.argv[2];
+const README = ['tr', 'en'], MORE = ['de', 'es', 'fr', 'pt', 'ru', 'ar', 'hi', 'zh', 'ja', 'ko'];
 const SITE = ['screen', 'count', 'voice', 'render', 'clips'];
 const version = /^version = "(.+)"/m.exec(fs.readFileSync(path.join(root, 'Cargo.toml'), 'utf8'))[1];
 
@@ -134,9 +135,11 @@ async function shoot(name, tongue, scheme) {
     return { x: Math.max(0, r.x - 12), y: Math.max(0, r.y - 6), width: r.width + 24, height: r.height + 30 };
   }, select);
   const file = path.join(out, `${name}-${tongue}-${scheme}.webp`);
-  await toWebp(await page.screenshot({ omitBackground: true, clip }), file);
+  // The website shows more languages than the README files.
+  const mine = README.includes(tongue), png = await page.screenshot({ omitBackground: true, clip });
   await page.close();
-  if (site && SITE.includes(name)) fs.copyFileSync(file, path.join(site, 'src/assets/boncuk', path.basename(file)));
+  if (mine) await toWebp(png, file);
+  if (site && SITE.includes(name)) await toWebp(png, path.join(site, 'src/assets/boncuk', path.basename(file)));
 }
 
 /** The bead at work on a desktop, for the top of the README files. */
@@ -177,7 +180,10 @@ try {
     for (const name of Object.keys(SCREENS)) await shoot(name, ...look);
     await desktop(...look);
   }));
-  if (site) await card();
+  if (site) {
+    await card();
+    await Promise.all(MORE.map(async tongue => { for (const scheme of ['light', 'dark']) for (const name of SITE) await shoot(name, tongue, scheme); }));
+  }
   if (problems.length) throw new Error(problems.join('\n'));
 } finally {
   await browser.close();
