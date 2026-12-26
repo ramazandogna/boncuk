@@ -3,7 +3,7 @@
 #![cfg(windows)]
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::time::Duration;
 
 use boncuk_core::audio::Polish;
@@ -21,6 +21,25 @@ use boncuk_win::{clipboard, media, system};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, FindWindowW, GetWindowRect, MSG, PM_REMOVE, PeekMessageW};
 use windows::core::PCWSTR;
+
+/// Runs a test on the one thread that owns the windows. Every test gets a thread of its own.
+fn on_main(run: impl FnOnce() + Send + 'static) {
+    type Job = (Box<dyn FnOnce() + Send>, mpsc::Sender<std::thread::Result<()>>);
+    static MAIN: LazyLock<Mutex<mpsc::Sender<Job>>> = LazyLock::new(|| {
+        let (jobs, todo) = mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            for (run, done) in todo {
+                let _ = done.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)));
+            }
+        });
+        Mutex::new(jobs)
+    });
+    let (done, answer) = mpsc::channel();
+    MAIN.lock().unwrap().send((Box::new(run), done)).unwrap();
+    if let Err(panic) = answer.recv().unwrap() {
+        std::panic::resume_unwind(panic);
+    }
+}
 
 /// Windows need their messages, or they do not draw.
 fn wait(seconds: f64, mut each: impl FnMut(f64)) {
@@ -101,47 +120,52 @@ fn record(folder: &Path) -> PathBuf {
 
 #[test]
 fn a_recording_shows_what_it_should_and_can_be_made_smaller() {
-    let folder = tempfile::tempdir().unwrap();
-    let raw = folder.path().join("raw");
-    let picture = record(&raw);
-    let about = media::describe(&picture).unwrap();
-    println!("the raw recording: {about:?}, {} bytes", std::fs::metadata(&picture).unwrap().len());
-    assert!((3.0..5.2).contains(&about.seconds), "{about:?}");
-    assert!(about.width >= 640 && about.height >= 360);
+    on_main(|| {
+        let folder = tempfile::tempdir().unwrap();
+        let raw = folder.path().join("raw");
+        let picture = record(&raw);
+        let about = media::describe(&picture).unwrap();
+        let frames = media::frames(&picture).unwrap();
+        let gaps: Vec<_> = frames.windows(2).filter(|f| f[1].0 - f[0].0 > 0.1).map(|f| (f[0], f[1].0)).collect();
+        println!("{} frames, the last {:?}, gaps {gaps:.2?}", frames.len(), frames.last());
+        println!("the raw recording: {about:?}, {} bytes", std::fs::metadata(&picture).unwrap().len());
+        assert!((3.0..5.2).contains(&about.seconds), "{about:?}");
+        assert!(about.width >= 640 && about.height >= 360);
 
-    // The place of the red window is red. The green one is not there.
-    let (r, g, b) = colour_at(&picture, 180.0 / 640.0, 180.0 / 360.0);
-    assert!(r > 150 && g < 90 && b < 90, "the kept window is {r} {g} {b}");
-    let (r, g, b) = colour_at(&picture, 480.0 / 640.0, 180.0 / 360.0);
-    assert!(!(g > 150 && r < 90 && b < 90), "our own window is in the recording: {r} {g} {b}");
+        // The place of the red window is red. The green one is not there.
+        let (r, g, b) = colour_at(&picture, 180.0 / 640.0, 180.0 / 360.0);
+        assert!(r > 150 && g < 90 && b < 90, "the kept window is {r} {g} {b}");
+        let (r, g, b) = colour_at(&picture, 480.0 / 640.0, 180.0 / 360.0);
+        assert!(!(g > 150 && r < 90 && b < 90), "our own window is in the recording: {r} {g} {b}");
 
-    let done = folder.path().join("done.mp4");
-    let length_of = |p: &Path| media::describe(p).map(|d| d.seconds);
-    let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
-    session::finish(&raw, plain(), &done, length_of, join).unwrap();
-    let whole = media::describe(&done).unwrap();
-    println!("the finished recording: {whole:?}");
-    assert!((whole.seconds - about.seconds).abs() < 0.4, "{whole:?}");
+        let done = folder.path().join("done.mp4");
+        let length_of = |p: &Path| media::describe(p).map(|d| d.seconds);
+        let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
+        session::finish(&raw, plain(), &done, length_of, join).unwrap();
+        let whole = media::describe(&done).unwrap();
+        println!("the finished recording: {whole:?}");
+        assert!((whole.seconds - about.seconds).abs() < 0.4, "{whole:?}");
 
-    // With a voice beside it.
-    let (voice, spoken) = (folder.path().join("voice.wav"), folder.path().join("spoken.mp4"));
-    tone(&voice, about.seconds);
-    media::join(Some(&picture), Some(&voice), &spoken).unwrap();
-    assert!(media::describe(&spoken).unwrap().has_sound);
-    let bars = media::waveform(&spoken, 40).unwrap();
-    assert!(bars.len() == 40 && bars[20] > 0.5, "{bars:?}");
+        // With a voice beside it.
+        let (voice, spoken) = (folder.path().join("voice.wav"), folder.path().join("spoken.mp4"));
+        tone(&voice, about.seconds);
+        media::join(Some(&picture), Some(&voice), &spoken).unwrap();
+        assert!(media::describe(&spoken).unwrap().has_sound);
+        let bars = media::waveform(&spoken, 40).unwrap();
+        assert!(bars.len() == 40 && bars[20] > 0.5, "{bars:?}");
 
-    let choice = Choice { goal: Goal::Balanced, resolution: None, codec: Codec::H264, frames: None, sound: Sound::K128 };
-    let plan = Plan::make(&spoken, &choice).unwrap();
-    println!("the guess: {:?}", plan.guess);
-    let out = plan.run(&spoken, &folder.path().join("draft"), folder.path(), "small", |_| true).unwrap();
-    let small = media::describe(&out).unwrap();
-    println!("the copy: {small:?}, {} bytes", std::fs::metadata(&out).unwrap().len());
-    assert!((small.seconds - about.seconds).abs() < 0.5 && small.has_sound, "{small:?}");
-    let (r, g, b) = colour_at(&out, 180.0 / 640.0, 180.0 / 360.0);
-    assert!(r > 150 && g < 90 && b < 90, "the copy has other colours: {r} {g} {b}");
-    let stopped = plan.run(&spoken, &folder.path().join("draft"), folder.path(), "stopped", |_| false);
-    assert_eq!(stopped.unwrap_err(), shrink::STOPPED);
+        let choice = Choice { goal: Goal::Balanced, resolution: None, codec: Codec::H264, frames: None, sound: Sound::K128 };
+        let plan = Plan::make(&spoken, &choice).unwrap();
+        println!("the guess: {:?}", plan.guess);
+        let out = plan.run(&spoken, &folder.path().join("draft"), folder.path(), "small", |_| true).unwrap();
+        let small = media::describe(&out).unwrap();
+        println!("the copy: {small:?}, {} bytes", std::fs::metadata(&out).unwrap().len());
+        assert!((small.seconds - about.seconds).abs() < 0.5 && small.has_sound, "{small:?}");
+        let (r, g, b) = colour_at(&out, 180.0 / 640.0, 180.0 / 360.0);
+        assert!(r > 150 && g < 90 && b < 90, "the copy has other colours: {r} {g} {b}");
+        let stopped = plan.run(&spoken, &folder.path().join("draft"), folder.path(), "stopped", |_| false);
+        assert_eq!(stopped.unwrap_err(), shrink::STOPPED);
+    });
 }
 
 /// A window of another app: Boncuk leaves its own out.
@@ -183,46 +207,50 @@ impl Drop for Other {
 
 #[test]
 fn a_recorded_window_shows_nothing_that_lies_over_it() {
-    let desk = Desk::find(Main::new().unwrap()).unwrap();
-    let below = Other::open("Boncuk test below", "Red", (60, 60, 500, 400), false);
-    let target = below.target(&desk);
-    let above = Other::open("Boncuk test above", "Blue", (160, 160, 300, 200), true);
-    above.target(&desk);
-    let folder = tempfile::tempdir().unwrap();
-    let options = Options {
-        target,
-        frame_rate: 30,
-        quality: Quality::High,
-        resolution: Resolution::Full,
-        show_cursor: false,
-        microphone: None,
-        use_microphone: false,
-        use_mac_sound: false,
-    };
-    let recording = Recording::start(folder.path(), options, &[], |e| panic!("{e}")).unwrap();
-    wait(2.0, |_| {});
-    recording.stop().unwrap();
-    let picture = folder.path().join(session::PICTURE);
-    println!("a window: {:?}", media::describe(&picture).unwrap());
-    let (r, g, b) = colour_at(&picture, 0.5, 0.5);
-    assert!(r > 150 && g < 90 && b < 90, "over the window lies {r} {g} {b}");
+    on_main(|| {
+        let desk = Desk::find(Main::new().unwrap()).unwrap();
+        let below = Other::open("Boncuk test below", "Red", (60, 60, 500, 400), false);
+        let target = below.target(&desk);
+        let above = Other::open("Boncuk test above", "Blue", (160, 160, 300, 200), true);
+        above.target(&desk);
+        let folder = tempfile::tempdir().unwrap();
+        let options = Options {
+            target,
+            frame_rate: 30,
+            quality: Quality::High,
+            resolution: Resolution::Full,
+            show_cursor: false,
+            microphone: None,
+            use_microphone: false,
+            use_mac_sound: false,
+        };
+        let recording = Recording::start(folder.path(), options, &[], |e| panic!("{e}")).unwrap();
+        wait(2.0, |_| {});
+        recording.stop().unwrap();
+        let picture = folder.path().join(session::PICTURE);
+        println!("a window: {:?}", media::describe(&picture).unwrap());
+        let (r, g, b) = colour_at(&picture, 0.5, 0.5);
+        assert!(r > 150 && g < 90 && b < 90, "over the window lies {r} {g} {b}");
+    });
 }
 
 #[test]
 fn a_recording_that_was_cut_off_can_still_be_finished() {
-    let folder = tempfile::tempdir().unwrap();
-    let raw = folder.path().join("raw");
-    let picture = record(&raw);
-    let whole = std::fs::read(&picture).unwrap();
-    // As after a crash: the end of the file is missing.
-    std::fs::write(&picture, &whole[..whole.len() * 7 / 10]).unwrap();
-    let done = folder.path().join("done.mp4");
-    let length_of = |p: &Path| media::describe(p).map(|d| d.seconds);
-    let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
-    session::finish(&raw, plain(), &done, length_of, join).unwrap();
-    let about = media::describe(&done).unwrap();
-    println!("after a crash: {about:?}");
-    assert!(about.seconds > 0.8, "{about:?}");
+    on_main(|| {
+        let folder = tempfile::tempdir().unwrap();
+        let raw = folder.path().join("raw");
+        let picture = record(&raw);
+        let whole = std::fs::read(&picture).unwrap();
+        // As after a crash: the end of the file is missing.
+        std::fs::write(&picture, &whole[..whole.len() * 7 / 10]).unwrap();
+        let done = folder.path().join("done.mp4");
+        let length_of = |p: &Path| media::describe(p).map(|d| d.seconds);
+        let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
+        session::finish(&raw, plain(), &done, length_of, join).unwrap();
+        let about = media::describe(&done).unwrap();
+        println!("after a crash: {about:?}");
+        assert!(about.seconds > 0.8, "{about:?}");
+    });
 }
 
 #[test]
@@ -300,15 +328,17 @@ fn files_are_marked_and_thrown_away() {
 
 #[test]
 fn the_system_answers() {
-    println!("{} {:?} h265 {}", system::language(), system::local_time(), boncuk_win::render::has_h265());
-    assert!(system::local_time()[0] > 2025);
-    assert!(!system::language().is_empty());
-    assert!(!system::opens_media());
-    let main = Main::new().unwrap();
-    for desk in Desk::all(main) {
-        println!("{desk:?}");
-        let (x, y) = desk.pixel(desk.frame.origin.x + 10.0, desk.frame.origin.y + 20.0);
-        let back = desk.point(x, y);
-        assert!((back.x - desk.frame.origin.x - 10.0).abs() < 1.0 && (back.y - desk.frame.origin.y - 20.0).abs() < 1.0);
-    }
+    on_main(|| {
+        println!("{} {:?} h265 {}", system::language(), system::local_time(), boncuk_win::render::has_h265());
+        assert!(system::local_time()[0] > 2025);
+        assert!(!system::language().is_empty());
+        assert!(!system::opens_media());
+        let main = Main::new().unwrap();
+        for desk in Desk::all(main) {
+            println!("{desk:?}");
+            let (x, y) = desk.pixel(desk.frame.origin.x + 10.0, desk.frame.origin.y + 20.0);
+            let back = desk.point(x, y);
+            assert!((back.x - desk.frame.origin.x - 10.0).abs() < 1.0 && (back.y - desk.frame.origin.y - 20.0).abs() < 1.0);
+        }
+    });
 }

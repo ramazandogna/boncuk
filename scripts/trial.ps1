@@ -25,10 +25,19 @@ Tell ("at rest: {0:n2} % of one core" -f $used)
 
 & $hand key ctrl alt b
 Start-Sleep 2; Look '2-shortcut'
-& $hand key ctrl alt b
-Start-Sleep 2; Look '3-shortcut-again'
+
+# Again, as somebody who has seen the first start, and with a recording.
+Stop-Process $app; Start-Sleep 2
+$data = New-Item -ItemType Directory -Force "$env:APPDATA/com.ramazandogna.boncuk"
+'{ "storySeen": true, "permissionsSeen": true, "askWhere": false, "countdown": 0, "useMicrophone": false, "language": "en" }' | Set-Content "$data/settings.json"
+$app = Start-Process $exe -PassThru -RedirectStandardError "$out/errors.txt" -RedirectStandardOutput "$out/output.txt"
+Start-Sleep 6; Look '3-hanging'
+$before = Used; Start-Sleep 15; $used = ((Used) - $before) / 15 * 100
+Tell ("at rest, seen before: {0:n2} % of one core" -f $used)
 & $hand key ctrl alt r
-Start-Sleep 9; Look '4-recording'
+Start-Sleep 2; Look '4a-asked'
+& $hand key enter
+Start-Sleep 7; Look '4-recording'
 & $hand key ctrl alt r
 Start-Sleep 8; Look '5-recorded'
 
@@ -40,6 +49,11 @@ Get-ChildItem -Recurse "$([Environment]::GetFolderPath('MyDocuments'))/Boncuk" -
   ForEach-Object { "$($_.FullName) $($_.Length)" } | Out-File "$out/files.txt"
 Tell ("running: $count`nfiles:`n" + (Get-Content "$out/files.txt" -Raw))
 Tell ("said:`n" + (Get-Content "$out/errors.txt" -Raw))
-foreach ($at in '1-start', '2-shortcut', '4-recording', '5-recorded') { Tell ("windows at ${at}:`n" + (Get-Content "$out/$at.txt" -Raw)) }
+foreach ($at in '2-shortcut', '3-hanging', '4a-asked', '4-recording', '5-recorded') { Tell ("windows at ${at}:`n" + (Get-Content "$out/$at.txt" -Raw)) }
+$made = Get-ChildItem -Recurse "$([Environment]::GetFolderPath('MyDocuments'))/Boncuk" -Filter *.mp4 -ErrorAction SilentlyContinue
+$ended = $app.HasExited
+# Left open, it would keep the step of the run open too.
+Get-Process boncuk -ErrorAction SilentlyContinue | Stop-Process
 if ($count -ne 1) { throw 'there is more than one Boncuk' }
-if ($app.HasExited) { throw "Boncuk ended with $($app.ExitCode)" }
+if ($ended) { throw "Boncuk ended with $($app.ExitCode)" }
+if (-not $made) { throw 'there is no recording' }

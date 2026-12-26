@@ -369,16 +369,45 @@ pub(crate) fn copy_track(movie: &Movie, output: &Output, track: u32, mut each: i
     ready()?;
     // The first time may not be zero, and then the file would start with nothing.
     let mut first = None;
+    // A frame of a still screen lasts until the next one, but says that it is as short as
+    // the others. The file would become shorter by that, so each waits for the next.
+    let mut held: Option<(i64, IMFSample)> = None;
     while let Some((time, sample)) = movie.next()? {
         let start = *first.get_or_insert(time.min(0.0));
         if start < 0.0 {
             unsafe { sample.SetSampleTime(((time - start) * TICKS) as i64) }.map_err(text)?;
         }
-        output.write(track, &sample)?;
+        let place = placed(&sample)?;
+        if let Some((before, sample)) = held.replace((place, sample)) {
+            if place > before {
+                unsafe { sample.SetSampleDuration(place - before) }.map_err(text)?;
+            }
+            output.write(track, &sample)?;
+        }
         each(time)?;
+    }
+    if let Some((_, sample)) = held {
+        output.write(track, &sample)?;
     }
     output.end(track);
     Ok(())
+}
+
+/// When a sample is unpacked. Pictures may be stored in another order than they are shown.
+fn placed(sample: &IMFSample) -> Result<i64> {
+    let stored = unsafe { sample.GetUINT64(&MFSampleExtension_DecodeTimestamp) };
+    stored.map(|time| time as i64).or_else(|_| unsafe { sample.GetSampleTime() }).map_err(text)
+}
+
+/// The place and the length of every frame in seconds, for the tests.
+#[doc(hidden)]
+pub fn frames(path: &Path) -> Result<Vec<(f64, f64)>> {
+    let movie = Movie::open(path, VIDEO, None)?;
+    let mut all = Vec::new();
+    while let Some((time, sample)) = movie.next()? {
+        all.push((time, unsafe { sample.GetSampleDuration() }.unwrap_or(0) as f64 / TICKS));
+    }
+    Ok(all)
 }
 
 fn each_sound(path: &Path, mut each: impl FnMut(&[f32], Format) -> Result<()>) -> Result<()> {

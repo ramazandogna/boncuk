@@ -411,6 +411,7 @@ impl Stage {
     fn make_host(&self, name: &str, width: f64, height: f64) -> tauri::Result<Host> {
         let page = WebviewUrl::App(format!("index.html?view={name}").into());
         let window = WebviewWindowBuilder::new(&self.handle, name, page)
+            .title("Boncuk")
             .visible(false)
             .decorations(false)
             .transparent(true)
