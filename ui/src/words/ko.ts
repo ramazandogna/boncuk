@@ -323,4 +323,8 @@ export const ko: Words = {
   changes: '버전마다 달라진 점',
   report: '문제 알리기',
   reportNote: '새 페이지가 열립니다. 저절로 전송되는 정보는 없습니다',
+  skipOn: '10초 앞으로',
+  mute: '음소거',
+  unmute: '음소거 해제',
+  volume: '음량',
 };

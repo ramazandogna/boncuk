@@ -90,9 +90,10 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 ## Player and picture viewer
 
 - Opens mp4, mov, m4a, mp3, wav and the picture formats macOS reads. mkv and webm are not supported. **1.0**
-- Double-click or ⌃⌘F for full screen, Esc to leave. Controls fade while playing. The video is never cropped. **1.0**
+- A click plays or pauses. A double click in the middle, F or ⌃⌘F fills the screen, Esc leaves. A double click on the left or right third jumps ten seconds, and every further click ten more. Controls fade while playing. The video is never cropped. **1.0**
+- The window opens as large as the video, as far as the display has room, and starts playing. **1.0**
 - Speed from 0.5× to 2× with natural pitch. **1.0**
-- Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. **1.0**
+- Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. J and L jump ten seconds, K plays, M mutes. **1.0**
 - Remembers where you stopped. **1.0**
 - Offers once to open every sound and video from now on. Never does it unasked. Finder can take it back. **1.0**
 - Captions made on the device in Turkish, English and Japanese. Needs macOS 26; on older versions the button is not shown. **1.0**

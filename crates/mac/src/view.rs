@@ -377,6 +377,42 @@ impl Panel {
     }
 }
 
+thread_local! {
+    /// The window that fills its display, and where it was before.
+    static FULL: Cell<Option<(NSInteger, CGRect)>> = const { Cell::new(None) };
+}
+
+/// Lets one ordinary window fill its display, or puts it back. The full screen of macOS is
+/// made for apps with a title bar and a place in the Dock, and Boncuk has neither.
+pub fn fill_display(window: &NSWindow, on: bool) {
+    let known = FULL.get().filter(|(number, _)| *number == window.windowNumber());
+    match (on, known) {
+        (true, None) => {
+            let Some(screen) = window.screen().or_else(|| NSScreen::mainScreen(window.mtm())) else { return };
+            FULL.set(Some((window.windowNumber(), window.frame())));
+            window.setHasShadow(false);
+            window.setFrame_display(screen.frame(), true);
+            keep_in_front(window, true);
+            window.makeKeyAndOrderFront(None);
+        }
+        (false, Some((_, before))) => {
+            FULL.set(None);
+            window.setLevel(NSNormalWindowLevel);
+            window.setFrame_display(before, true);
+            window.setHasShadow(true);
+        }
+        _ => {}
+    }
+}
+
+/// A window that fills the display covers the menu bar, the Dock and the bead, but only
+/// while the person is in it. Another app must be able to come in front.
+pub fn keep_in_front(window: &NSWindow, front: bool) {
+    if FULL.get().is_some_and(|(number, _)| number == window.windowNumber()) {
+        window.setLevel(if front { NSPopUpMenuWindowLevel + 1 } else { NSNormalWindowLevel });
+    }
+}
+
 /// The display that carries the bead, in our way of counting.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Desk {

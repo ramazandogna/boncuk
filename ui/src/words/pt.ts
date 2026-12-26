@@ -323,4 +323,8 @@ export const pt: Words = {
   changes: 'O que há em cada versão',
   report: 'Relatar um problema',
   reportNote: 'Uma nova página se abre. Nada sobre você é enviado sozinho',
+  skipOn: '10 segundos à frente',
+  mute: 'Silenciar',
+  unmute: 'Ativar som',
+  volume: 'Volume',
 };

@@ -12,6 +12,7 @@ Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version
 
 Boncuk for Windows 10 and 11, 64-bit, with the same bead, panel, player and files as on the Mac.
 
+- Player: full screen works. A double click on the right or left jumps ten seconds, every further click ten more; a click plays or pauses. Volume, and the time under the pointer. The window opens as large as the video
 - Settings, News: every announcement stays there to read, also without a network
 - Settings, About: the way to the website, to these notes and to the page for reporting a problem
 

@@ -323,4 +323,8 @@ export const fr: Words = {
   changes: 'Le contenu de chaque version',
   report: 'Signaler un problème',
   reportNote: 'Une nouvelle page s’ouvre. Rien sur vous n’est envoyé tout seul',
+  skipOn: '10 secondes en avant',
+  mute: 'Couper le son',
+  unmute: 'Rétablir le son',
+  volume: 'Volume',
 };

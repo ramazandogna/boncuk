@@ -34,10 +34,10 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(commands::all())
         .setup(|tauri| app::App::start(tauri).map_err(Into::into))
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                commands::window_closed(window);
-            }
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Destroyed => commands::window_closed(window),
+            tauri::WindowEvent::Focused(focused) => commands::window_focused(window, *focused),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Boncuk could not start")

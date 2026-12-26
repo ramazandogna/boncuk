@@ -323,4 +323,8 @@ export const tr: Words = {
   changes: 'Sürüm notları',
   report: 'Sorun bildir',
   reportNote: 'Yeni bir sayfa açılır. Hiçbir bilginiz kendiliğinden gitmez',
+  skipOn: '10 saniye ileri',
+  mute: 'Sesi kapat',
+  unmute: 'Sesi aç',
+  volume: 'Ses düzeyi',
 };

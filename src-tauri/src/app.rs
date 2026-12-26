@@ -1421,7 +1421,27 @@ impl App {
             let _ = window.set_focus();
             return self.make_room();
         }
-        self.make_window("player", &entry.name, 760.0, 560.0, true);
+        let (width, height) = self.player_size(&entry);
+        self.make_window("player", &entry.name, width, height, true);
+    }
+
+    /// As large as the picture, as long as the display has room around it.
+    fn player_size(&self, entry: &crate::library::Entry) -> (f64, f64) {
+        // Beside the picture, and above and below it.
+        // The question that is asked once has a row of its own.
+        let around = (36.0, if self.settings().default_asked { 160.0 } else { 228.0 });
+        let usual = (760.0, 560.0);
+        let at = self.handle.cursor_position().ok();
+        let display = at.and_then(|p| self.handle.monitor_from_point(p.x, p.y).ok().flatten());
+        let Some(display) = display.or_else(|| self.handle.primary_monitor().ok().flatten()) else { return usual };
+        if entry.width == 0 || entry.height == 0 {
+            return usual;
+        }
+        let scale = display.scale_factor();
+        let (width, height) = (entry.width as f64 / scale, entry.height as f64 / scale);
+        let room = (display.size().width as f64 / scale * 0.8, display.size().height as f64 / scale * 0.84);
+        let k = ((room.0 - around.0) / width).min((room.1 - around.1) / height).min(1.0);
+        ((width * k + around.0).max(usual.0), (height * k + around.1).max(usual.1))
     }
 
     /// Files from Finder. There is one player, so the first one opens.

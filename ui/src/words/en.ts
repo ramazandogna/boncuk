@@ -322,6 +322,10 @@ export const en = {
   changes: 'What is in each version',
   report: 'Report a problem',
   reportNote: 'A new page opens. Nothing about you is sent by itself',
+  skipOn: '10 seconds forward',
+  mute: 'Mute',
+  unmute: 'Unmute',
+  volume: 'Volume',
 };
 
 export type Words = Record<keyof typeof en, string>;

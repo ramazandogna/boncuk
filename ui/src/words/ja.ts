@@ -323,4 +323,8 @@ export const ja: Words = {
   changes: '各バージョンの内容',
   report: '問題を報告',
   reportNote: '新しいページが開きます。情報が自動で送られることはありません',
+  skipOn: '10秒進む',
+  mute: '消音',
+  unmute: '消音を解除',
+  volume: '音量',
 };

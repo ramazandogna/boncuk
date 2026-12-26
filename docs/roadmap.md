@@ -35,7 +35,8 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 ## 5. Library and player
 - [x] Library, retention, clipboard
 - [x] Player with speed and keys; picture viewer
-- [ ] Full screen
+- [x] Full screen on the Mac: our own, because the one of macOS did not work for a window without a title bar. Tried in the real app with a video and a picture, there and back, and with another app in front. Clicks were sent by a script
+- [ ] Full screen and the clicks of the player on Windows (written, not tried)
 - [x] Captions (tried with synthetic Turkish, English and Japanese speech)
 
 ## 6. Shrink

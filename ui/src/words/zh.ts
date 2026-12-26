@@ -323,4 +323,8 @@ export const zh: Words = {
   changes: '各版本的内容',
   report: '报告问题',
   reportNote: '会打开一个新页面。不会自动发送您的任何信息',
+  skipOn: '快进 10 秒',
+  mute: '静音',
+  unmute: '取消静音',
+  volume: '音量',
 };

@@ -86,6 +86,7 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         check_update,
         install_update,
         choose_folder,
+        full_screen,
         restart,
         quit
     ]
@@ -500,6 +501,41 @@ fn choose_folder(app: Shared, kind: Kind) -> Answer {
 #[tauri::command(async)]
 fn quit(app: Shared) {
     app.quit();
+}
+
+/// The player fills its display, or goes back to its place.
+#[tauri::command(async)]
+fn full_screen(window: tauri::WebviewWindow, on: bool) -> Answer {
+    #[cfg(target_os = "macos")]
+    {
+        let shown = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if let Some(window) = native(&shown.as_ref().window()) {
+                    boncuk_host::view::fill_display(&window, on);
+                }
+            })
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    window.set_fullscreen(on).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn native(window: &tauri::Window) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    // SAFETY: the pointer is the window itself, which Tauri keeps while it hands it out.
+    unsafe { objc2::rc::Retained::retain(window.ns_window().ok()?.cast()) }
+}
+
+/// Runs on the main thread, as every event of a window does.
+#[allow(unused_variables)]
+pub fn window_focused(window: &tauri::Window, focused: bool) {
+    #[cfg(target_os = "macos")]
+    if window.label() == "player"
+        && let Some(window) = native(window)
+    {
+        boncuk_host::view::keep_in_front(&window, focused);
+    }
 }
 
 pub fn window_closed(window: &tauri::Window) {
