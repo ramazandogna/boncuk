@@ -1,9 +1,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { attempt, call, on, type Device, type Keys, type Kind, type Section, type Settings, type Snapshot } from './api';
-import { draw, escape, hint, ownsKey, sound } from './dom';
+import { command, draw, escape, hint, keyNames, other, ownsKey, sound } from './dom';
 import { coffee, icon, logo, type Icon } from './icons';
 import { permit, permits } from './permits';
-import { LANGUAGES, speak, speedName, w, type Word } from './words';
+import { LANGUAGES, onWindows, speak, speedName, w, type Word } from './words';
 
 const SECTIONS: [Section, Icon][] = [
   ['general', 'general'], ['beadSection', 'bead'], ['screenSettings', 'screen'], ['voiceSettings', 'microphone'], ['player', 'play'], ['clipboard', 'clipboard'], ['shortcuts', 'keyboard'], ['about', 'info'],
@@ -47,7 +47,7 @@ const named = (values: [string, Word][]): Choice[] => values.map(([value, word])
 const countdown = () => pick('countdown', w('countdown'), [[0, w('countdownOff')], [3, '3'], [5, '5']], w('countdownNote'));
 
 /** `ctrl+alt+KeyB` as people know it: ⌃⌥B. */
-const keysName = (keys: string) => keys.split('+').map(k => ({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')).join('');
+const keysName = (keys: string) => keyNames(keys).join(onWindows ? '+' : '');
 
 const folder = (kind: Kind, label: string) =>
   `<div class="st"><span>${label}<small>${escape(app.folders[kind])}</small></span><button class="pl" data-a="folder" data-v="${kind}" aria-label="${label}: ${w('change')}">${w('change')}</button></div>`;
@@ -87,7 +87,7 @@ const pages: Record<Section, () => string> = {
     + toggle('openAtLogin', w('openAtLogin'))
     + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}`,
   beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
-    + pick('place', w('place'), [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]], app.notch ? '' : w('noNotch'))
+    + pick('place', w('place'), (onWindows ? [['left', w('shortLeft')], ['right', w('shortRight')]] : [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]]), app.notch || onWindows ? '' : w('noNotch'))
     + pick('beadSize', w('size'), [['small', w('sizeSmall')], ['normal', w('sizeNormal')], ['large', w('sizeLarge')]])
     + toggle('followPointer', w('followPointer'), w('followNote')) + toggle('breeze', w('breeze'), w('breezeNote'))
     + `<div class="st"><span>${w('quit')}</span><button class="pl" data-a="quit">${w('quitShort')}</button></div>`,
@@ -109,12 +109,12 @@ const pages: Record<Section, () => string> = {
     + line('clipboardShortcut', 'keysClipboard', keysName(app.settings.clipboardShortcut)) + warning()
     + `<div class="st"><span>${w('clipsClear')}<small>${w('clipsClearNote')}</small></span><button class="pl" data-a="clear">${w('throwAway')}</button></div>`,
   shortcuts: () => {
-    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4  ⌘5'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', '␣  ⌃⌘F  ⌘C']];
+    const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4  ⌘5'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', `␣  ${onWindows ? 'F11' : '⌃⌘F'}  ⌘C`]];
     return `<small>${w('keysNote')}</small>${warning()}`
       + ANYWHERE.map(([key, word]) => line(key, word, keysName(app.settings[key]))).join('')
       + `<h4>${w('keysPanel')}</h4>` + PANEL.map(([key, word]) => line(key, word, hint(app.settings.keys[key]))).join('')
       + `<div class="st short"><span></span><button class="pl" data-a="usual">${w('keysUsual')}</button></div>`
-      + `<h4>${w('keysFixed')}</h4>` + fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${keys}</kbd></div>`).join('');
+      + `<h4>${w('keysFixed')}</h4>` + fixed.map(([word, keys]) => `<div class="st short"><span>${w(word)}</span><kbd>${onWindows ? keys.replaceAll('⌘', 'Ctrl+') : keys}</kbd></div>`).join('');
   },
   about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')}${app.coffee ? '' : ` ${w('coffeeSoon')}`}</p><button class="pl d" data-a="link" data-v="${app.coffee ? 'coffee' : 'project'}">${w(app.coffee ? 'coffee' : 'project')}</button></div></div>
     ${version()}${warning()}${toggle('updates', w('updates'), w('updatesNote'))}${toggle('announcements', w('announcements'))}
@@ -172,9 +172,9 @@ addEventListener('keydown', event => {
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
     if (listening in app.settings.keys) {
       const letter = event.key.toLowerCase(), key = listening;
-      if (event.ctrlKey || event.altKey || !(event.metaKey ? letter.length === 1 && letter !== ' ' : letter === ' ')) { problem = w('keysNeedCommand'); return render(); }
+      if (other(event) || event.altKey || !(command(event) ? letter.length === 1 && letter !== ' ' : letter === ' ')) { problem = w('keysNeedCommand'); return render(); }
       listening = null;
-      void set('keys', { ...app.settings.keys, [key]: event.metaKey ? `⌘+${letter}` : ' ' });
+      void set('keys', { ...app.settings.keys, [key]: command(event) ? `⌘+${letter}` : ' ' });
       return;
     }
     const held = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'super'].filter(Boolean);
@@ -186,8 +186,8 @@ addEventListener('keydown', event => {
     return;
   }
   if (ownsKey(event)) return;
-  if (event.key === 'Escape' || (event.metaKey && event.key.toLowerCase() === 'w')) close();
-  if (event.metaKey && event.key.toLowerCase() === 'q') void call('quit');
+  if (event.key === 'Escape' || (command(event) && event.key.toLowerCase() === 'w')) close();
+  if (command(event) && event.key.toLowerCase() === 'q') void call('quit');
 });
 
 async function refresh() {

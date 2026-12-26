@@ -1,14 +1,16 @@
 import { attempt, call, type Codec, type Entry, type Goal, type Guess, type RenderChoice, type RenderSound, type Snapshot } from './api';
 import { escape, hint, keyed, sound } from './dom';
 import { icon } from './icons';
-import { clock, isWord, percent, size, w, type Word } from './words';
+import { clock, isWord, onWindows, percent, size, w, type Word } from './words';
 
 /** The tab that writes a smaller copy with everything chosen by hand. */
 
 const GOALS: [Goal, Word][] = [['high', 'high'], ['balanced', 'balanced'], ['small', 'sizeSmall']];
 const SIZES: [Goal, string][] = [['mb100', '100 MB'], ['mb50', '50 MB'], ['mb25', '25 MB'], ['mb10', '10 MB']];
-const RATES: RenderSound[] = ['k256', 'k128', 'k64', 'k32'];
+const RATES: RenderSound[] = onWindows ? ['k256', 'k128', 'k64'] : ['k256', 'k128', 'k64', 'k32'];
 const CODECS: [Codec, string][] = [['h265', 'H.265'], ['h264', 'H.264']];
+/** The encoder of Windows writes other rates. The nearest one takes the place of ours. */
+const kbps = (rate: RenderSound) => (onWindows ? { k256: '192', k64: '96' }[rate as string] : undefined) ?? rate.slice(1);
 
 const FIRST: RenderChoice = { goal: 'balanced', resolution: null, codec: 'h265', frames: null, sound: 'same' };
 let choice: RenderChoice = { ...FIRST, ...JSON.parse(localStorage.getItem('render') ?? '{}') };
@@ -28,14 +30,14 @@ const options = (name: keyof RenderChoice, label: Word, list: [value: string | n
   `<select data-c="${name}" aria-label="${w(label)}">${list.map(([value, text]) =>
     `<option value="${value}" ${String(choice[name] ?? '') === String(value) ? 'selected' : ''}>${text}</option>`).join('')}</select>`;
 
-const rates = (): [string, string][] => RATES.map(rate => [rate, w('soundRate', rate.slice(1))]);
+const rates = (): [string, string][] => RATES.map(rate => [rate, w('soundRate', kbps(rate))]);
 
 const pills = (list: [Goal, string][], four: boolean) => `<div class="seg${four ? ' four' : ''}" role="group" aria-label="${w('renderGoal')}">${list.map(([goal, name]) =>
   `<button data-a="goal" data-v="${goal}" aria-pressed="${choice.goal === goal}">${name}</button>`).join('')}</div>`;
 
 const expected = () => {
   if (!guess) return `<b>${measured ? '—' : '…'}</b><small>${measured ? '' : w('measuring')}</small>`;
-  const shape = guess.width ? `<bdi dir="ltr">${guess.width} × ${guess.height}</bdi> · ${w('frames', `${Math.round(guess.frameRate)}`)}` : w('soundRate', (choice.sound === 'same' ? 'k128' : choice.sound).slice(1));
+  const shape = guess.width ? `<bdi dir="ltr">${guess.width} × ${guess.height}</bdi> · ${w('frames', `${Math.round(guess.frameRate)}`)}` : w('soundRate', kbps(choice.sound === 'same' ? 'k128' : choice.sound));
   return `<b${guess.bytes > file!.bytes ? ' class="warn"' : ''}>${w(guess.atMost ? 'renderAtMost' : 'renderAbout', size(guess.bytes))}</b><small>${shape}</small>`;
 };
 
@@ -45,14 +47,14 @@ const emptyPage = (recent: Entry[]) => `<button class="dz${over ? ' over' : ''}"
 const head = (e: Entry, closes: boolean) => `<div class="rh">${panel.thumb(e)}<span><b>${escape(e.name)}</b><small>${about(e)}</small></span>${
   closes ? `<button class="ib" data-a="dropFile" ${keyed('Escape')} aria-label="${w('renderAgain')}">${icon('close')}</button>` : ''}</div>`;
 
-const choicePage = (e: Entry) => `${head(e, true)}${e.media === 'video'
+const choicePage = (e: Entry, app: Snapshot) => `${head(e, true)}${e.media === 'video'
   ? `${pills(GOALS.map(([goal, word]) => [goal, w(word)]), false)}${pills(SIZES, true)}<div class="rs">${
     options('resolution', 'resolution', [['', w('autoSize')], ['full', `${e.width} × ${e.height}`], ['p1440', '1440p'], ['p1080', '1080p'], ['p720', '720p']])}${
-    options('codec', 'renderCodec', CODECS)}${
+    options('codec', 'renderCodec', app.h265 ? CODECS : CODECS.slice(1))}${
     options('frames', 'smoothness', [['', w('autoFrames')], ...[60, 30].map((f): [number, string] => [f, w('frames', `${f}`)])])}${
     options('sound', 'voice', [['same', w('keepSound')], ...rates(), ['none', w('noSound')]])}</div>`
   : `<div class="seg four" role="group" aria-label="${w('renderGoal')}">${RATES.map(rate =>
-    `<button data-a="rate" data-v="${rate}" aria-pressed="${choice.sound === rate || (rate === 'k128' && !RATES.includes(choice.sound))}">${rate.slice(1)} kbps</button>`).join('')}</div>`}
+    `<button data-a="rate" data-v="${rate}" aria-pressed="${choice.sound === rate || (rate === 'k128' && !RATES.includes(choice.sound))}">${kbps(rate)} kbps</button>`).join('')}</div>`}
   <div class="rg"><span role="status">${expected()}</span><button class="pl d" data-a="startRender" ${keyed('Enter')} ${measured && !guess ? 'disabled' : ''}>${w('renderStart')} ${hint('Enter')}</button></div>`;
 
 /** Round the eye: 295 is the length of the ring. */
@@ -72,7 +74,7 @@ export function renderPage(app: Snapshot, recent: Entry[]) {
   if (job?.state.name === 'working') return workingPage(job.source, job.state.done);
   if (job?.state.name === 'done') return donePage(job.source, job.state.made);
   if (job?.state.name === 'failed') return failedPage(job.source, job.state.word);
-  return file ? choicePage(file) : emptyPage(recent.filter(e => e.media !== 'picture').slice(0, 2));
+  return file ? choicePage(file, app) : emptyPage(recent.filter(e => e.media !== 'picture').slice(0, 2));
 }
 
 /** Nothing is chosen yet, so files may come from Finder. */

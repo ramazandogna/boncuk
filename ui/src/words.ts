@@ -10,6 +10,7 @@ import { pt } from './words/pt';
 import { ru } from './words/ru';
 import { tr } from './words/tr';
 import { zh } from './words/zh';
+import { WINDOWS } from './words/windows';
 
 const ALL = { tr, en, de, es, fr, pt, ru, ar, hi, zh, ja, ko } satisfies Record<string, Words>;
 
@@ -22,6 +23,8 @@ export const LANGUAGES: [Tongue, string][] = [
 export type Tongue = keyof typeof ALL;
 export type Word = keyof Words;
 let tongue: Tongue = 'en';
+/** The pages are the same on both systems, but some things have other names and keys. */
+export const onWindows = navigator.userAgent.includes('Windows');
 
 export function speak(next: Tongue) {
   tongue = next;
@@ -29,7 +32,8 @@ export function speak(next: Tongue) {
   document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
 }
 
-export const w = (word: Word, value = '') => ALL[tongue][word].replace('{0}', value);
+const text = (word: Word) => onWindows ? (WINDOWS[tongue][word] ?? ALL[tongue][word]).replaceAll('⌘', 'Ctrl') : ALL[tongue][word];
+export const w = (word: Word, value = '') => text(word).replace('{0}', value);
 export const isWord = (text: string): text is Word => text in en;
 
 /** Digits stay the ones that the clock and the keys use. */

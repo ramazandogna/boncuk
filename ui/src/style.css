@@ -1,6 +1,8 @@
 /* The look of design/prototype/index.html. The glass behind the panel is macOS's own. */
 [hidden]{display:none!important}
 :root{color-scheme:light dark;--bg:light-dark(#eef1f6,#10141d);--w1:light-dark(#e5eaf3,#151b28);--w2:light-dark(#f6f8fb,#1a2131);--ink:light-dark(#0b1433,#eef2fc);--mut:light-dark(#4b5674,#a7b1cb);--hair:light-dark(rgb(11 20 51/.12),rgb(238 242 252/.13));--gl:light-dark(rgb(252 253 255/.5),rgb(24 33 58/.54));--hov:light-dark(rgb(11 20 51/.07),rgb(255 255 255/.09));--well:light-dark(rgb(11 20 51/.055),rgb(0 0 0/.26));--mavi:light-dark(#1238b0,#7ea4ff);--dolu:light-dark(#1238b0,#2b56da);--shu:light-dark(#c8342a,#ec6a5f);--pil:light-dark(rgb(255 255 255/.86),rgb(255 255 255/.15));--isik:light-dark(rgb(255 255 255/.95),rgb(255 255 255/.28))}
+/* Windows has no glass that follows our round corners, so the panes are nearly solid there. */
+:root[data-windows]{--gl:light-dark(rgb(250 251 254/.98),rgb(24 32 54/.98))}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}

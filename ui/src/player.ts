@@ -1,9 +1,9 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { attempt, call, on, type Entry, type Level, type Line, type Plan, type Snapshot } from './api';
-import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
+import { command, draw, escape, hint, keyed, other, ownsKey, press, sound } from './dom';
 import { icon, logo } from './icons';
-import { clock, size, speak, speedName, w } from './words';
+import { clock, onWindows, size, speak, speedName, w } from './words';
 
 const SPEEDS = [1, 1.25, 1.5, 2, .5];
 const LEVELS: Level[] = ['same', 'close', 'share'];
@@ -249,12 +249,12 @@ page.addEventListener('wheel', event => {
 
 addEventListener('keydown', event => {
   const key = event.key.toLowerCase();
-  if (event.ctrlKey && event.metaKey && key === 'f') { event.preventDefault(); return void setFull(!full); }
-  if (event.key === 'Escape' || (event.metaKey && key === 'w')) { event.preventDefault(); return void actions.close(''); }
-  if (event.metaKey && key === 'q') return void call('quit');
-  if (event.altKey || event.ctrlKey || ownsKey(event)) return;
-  if (press(page, event.key, event.metaKey)) return event.preventDefault();
-  if (!media || event.metaKey) return;
+  if (onWindows ? key === 'f11' : event.ctrlKey && event.metaKey && key === 'f') { event.preventDefault(); return void setFull(!full); }
+  if (event.key === 'Escape' || (command(event) && key === 'w')) { event.preventDefault(); return void actions.close(''); }
+  if (command(event) && key === 'q') return void call('quit');
+  if (event.altKey || other(event) || ownsKey(event)) return;
+  if (press(page, event.key, command(event))) return event.preventDefault();
+  if (!media || command(event)) return;
   if (app.settings.digitSeek && /^[0-9]$/.test(event.key)) seek(length() * +event.key / 10);
   else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
     const way = event.key === 'ArrowRight' ? 1 : -1;

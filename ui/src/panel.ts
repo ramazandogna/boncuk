@@ -1,5 +1,5 @@
 import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Resolution, type Section, type Snapshot } from './api';
-import { draw, escape, hint, keyed, ownsKey, press, sound } from './dom';
+import { command, draw, escape, hint, keyed, keyNames, other, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, logo, type Eye, type Icon } from './icons';
 import { complete, permit, permits } from './permits';
 import { awaitsFile, hover, progress, renderActions, renderPage, setUp, take as takeFile } from './render';
@@ -83,7 +83,7 @@ const news = () => {
 };
 
 /** `ctrl+alt+KeyV`, one cap for each key. */
-const caps = (keys: string) => keys.split('+').map(k => `<kbd>${({ ctrl: '⌃', alt: '⌥', shift: '⇧', super: '⌘', cmd: '⌘' })[k] ?? k.replace(/^(Key|Digit)/, '')}</kbd>`).join('');
+const caps = (keys: string) => keyNames(keys).map(k => `<kbd>${k}</kbd>`).join('');
 
 /** What the clipboard is and how it opens. It has a window of its own. */
 function clipboardPage() {
@@ -571,10 +571,10 @@ page.addEventListener('click', event => {
 });
 
 addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || (event.repeat && event.key.length > 1) || ownsKey(event)) return;
-  if (event.metaKey && event.key.toLowerCase() === 'q') return void call('quit');
-  if (press(page, event.key, event.metaKey)) return event.preventDefault();
-  if (event.metaKey && event.key.toLowerCase() === 'a' && tab === 'voice' && take.bars.length && phase() === 'idle') {
+  if (event.altKey || other(event) || (event.repeat && event.key.length > 1) || ownsKey(event)) return;
+  if (command(event) && event.key.toLowerCase() === 'q') return void call('quit');
+  if (press(page, event.key, command(event))) return event.preventDefault();
+  if (command(event) && event.key.toLowerCase() === 'a' && tab === 'voice' && take.bars.length && phase() === 'idle') {
     hush();
     Object.assign(take, { selection: [0, take.bars.length], head: 0 });
     sound('sec');

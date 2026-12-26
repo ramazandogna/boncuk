@@ -76,6 +76,8 @@ export interface Snapshot {
   fastDisplay: boolean;
   notch: boolean;
   captions: boolean;
+  /** This computer can write H.265. */
+  h265: boolean;
   version: string;
   waiting: string | null;
   /** A newer Boncuk. `loading` is how much of it has arrived, in percent. */

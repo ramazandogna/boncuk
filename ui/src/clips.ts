@@ -1,5 +1,5 @@
 import { call, on, thumbnail, type Clip, type Snapshot } from './api';
-import { escape, hint, sound } from './dom';
+import { command, escape, hint, sound } from './dom';
 import { icon, type Icon } from './icons';
 import { decimal, lower, speak, w, type Word } from './words';
 
@@ -165,7 +165,7 @@ async function open() {
 
 addEventListener('keydown', event => {
   if (event.isComposing) return;
-  const { key, metaKey, altKey } = event, input = field();
+  const { key, altKey } = event, metaKey = command(event), input = field();
   const done = (action?: unknown) => { void action; event.preventDefault(); };
   if (altKey && /^Digit[1-9]$/.test(event.code)) return done(use(found()[+event.code.slice(5) - 1]?.id ?? 0));
   if (key === 'Escape') {

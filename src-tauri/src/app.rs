@@ -130,8 +130,6 @@ pub struct Snapshot {
     seconds: f64,
     voice: Option<VoiceView>,
     microphone: Option<Device>,
-    /// The pages name keys, folders and settings the way the system does.
-    windows: bool,
     /// H.265 can be written here.
     h265: bool,
     fast_display: bool,
@@ -331,7 +329,7 @@ impl App {
     /// folder is closed to us, the one in Movies takes it.
     pub fn open_folder(self: &Arc<Self>, kind: Kind) -> Result<PathBuf, String> {
         let folder = self.folder(kind);
-        let first = folder.starts_with(&self.documents) && !self.settings().documents_asked;
+        let first = folder.starts_with(&self.documents) && !self.documents_asked();
         if first {
             self.step_aside(true);
             self.asking.store(true, Ordering::Relaxed);
@@ -353,7 +351,7 @@ impl App {
     /// Our own folders. Only these are cleaned up after a while. Documents is left out
     /// until macOS was asked, because looking into it would make macOS ask.
     fn own_folders(&self) -> Vec<PathBuf> {
-        let asked = self.settings().documents_asked;
+        let asked = self.documents_asked();
         let mut all = vec![self.folder(Kind::Screen), self.folder(Kind::Voice), self.movies.clone()];
         all.retain(|f| asked || !f.starts_with(&self.documents));
         all.dedup();
@@ -371,11 +369,16 @@ impl App {
         all
     }
 
+    /// Windows has no question about this folder.
+    fn documents_asked(&self) -> bool {
+        cfg!(windows) || self.settings().documents_asked
+    }
+
     fn documents_state(&self) -> Grant {
         let inside = [Kind::Screen, Kind::Voice].iter().any(|k| self.folder(*k).starts_with(&self.documents));
         if !inside {
             Grant::Granted
-        } else if !self.settings().documents_asked {
+        } else if !self.documents_asked() {
             Grant::Unasked
         } else if std::fs::read_dir(&self.documents).is_ok() {
             Grant::Granted
@@ -492,7 +495,6 @@ impl App {
             voice: (inner.voice.exists() || inner.speaking.is_some())
                 .then(|| VoiceView { bars: inner.voice.waveform(), can_undo: inner.voice.can_undo() }),
             microphone,
-            windows: cfg!(windows),
             h265: boncuk_host::render::has_h265(),
             fast_display: desk.is_some_and(|d| d.refresh >= 120),
             notch: desk.is_some_and(|d| d.notch),
@@ -1473,7 +1475,8 @@ impl App {
             .resizable(resizable)
             .decorations(false)
             .transparent(true)
-            .shadow(true)
+            // On Windows the shadow would be a square around our round corners.
+            .shadow(cfg!(target_os = "macos"))
             .center()
             .focused(true)
             .build();
