@@ -15,8 +15,10 @@ key="${BONCUK_KEY:-$HOME/.tauri/boncuk.key}"
 [ -f "$key" ] || { echo "The signing key is missing: $key" >&2; exit 1; }
 app="${1:-}" out="${2:-target/release-files}"
 if [ -z "$app" ]; then
-  pnpm exec tauri build --bundles app
-  app=target/release/bundle/macos/Boncuk.app
+  # One app for Apple silicon and for Intel, so nobody has to know which Mac they have.
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin
+  pnpm exec tauri build --bundles app --target universal-apple-darwin
+  app=target/universal-apple-darwin/release/bundle/macos/Boncuk.app
 fi
 read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
 version=$(read_plist CFBundleShortVersionString)
@@ -29,18 +31,20 @@ codesign --force --sign - -r="designated => identifier \"$id\"" "$app"
 codesign --verify --strict "$app"
 
 mkdir -p "$out"
-archive="Boncuk_${version}_aarch64.app.tar.gz"
-image="Boncuk_${version}_aarch64.dmg"
+archive="Boncuk_${version}_universal.app.tar.gz"
+image="Boncuk_${version}_universal.dmg"
 rm -f "$out/$archive" "$out/$archive.sig" "$out/$image" "$out/latest.json"
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$archive" -C "$(dirname "$app")" "$(basename "$app")"
 # The version is part of what is signed: an old archive cannot be passed off as new.
 pnpm exec tauri signer sign -f "$key" -p "${BONCUK_KEY_PASSWORD:-}" --app-version "$version" "$out/$archive" > /dev/null
+signature=$(cat "$out/$archive.sig")
 cat > "$out/latest.json" <<JSON
 {
   "version": "$version",
   "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "platforms": {
-    "darwin-aarch64": { "signature": "$(cat "$out/$archive.sig")", "url": "$url/$archive" }
+    "darwin-aarch64": { "signature": "$signature", "url": "$url/$archive" },
+    "darwin-x86_64": { "signature": "$signature", "url": "$url/$archive" }
   }
 }
 JSON
