@@ -1,7 +1,7 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="Kırmızı ipte kobalt cam boncuk"></p>
 <h1 align="center">Boncuk</h1>
 <p align="center">Ekranınızın tepesine asılan küçük ekran ve ses kaydedici. Mac ve Windows için.</p>
-<p align="center"><b><a href="https://boncuk.ramazandogna.com">v0.1 sürümünü indirin</a></b> · <a href="CHANGELOG.md">Hangi sürümde ne var</a> · <a href="README.md">English</a></p>
+<p align="center"><b><a href="https://boncuk.ramazandogna.com">İndirin</a></b> · <a href="CHANGELOG.md">Hangi sürümde ne var</a> · <a href="README.md">English</a></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/screens/desktop-tr-dark.webp">
@@ -67,7 +67,7 @@ Windows'ta ⌘ yerine Ctrl, ⌃⌥ yerine Ctrl+Alt. Tuşları ayarlardan değiş
 Boncuk, panel, oynatıcı ve dosyalar aynı. Windows'ta tam karşılığı olmayan şu yerler farklı:
 
 - Altyazı henüz yok.
-- Kaydedilen pencere önde durmalı. Üstüne gelen pencere de kayda girer.
+- Kamera ya da görsel açıkken kaydedilen pencere önde durmalı. Üstüne gelen pencere de kayda girer.
 - Bilgisayarın sesine Boncuk'un küçük sesleri de girer; sesleri kapatırsanız girmez.
 - Paneller cam değil, dolu renk.
 

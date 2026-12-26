@@ -1,7 +1,7 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="A cobalt glass eye bead on a red cord"></p>
 <h1 align="center">Boncuk</h1>
 <p align="center">A small screen and voice recorder that hangs from the top of your screen. For Mac and Windows.</p>
-<p align="center"><b><a href="https://boncuk.ramazandogna.com">Download v0.1</a></b> · <a href="CHANGELOG.md">What is in each version</a> · <a href="README.tr.md">Türkçe</a></p>
+<p align="center"><b><a href="https://boncuk.ramazandogna.com">Download</a></b> · <a href="CHANGELOG.md">What is in each version</a> · <a href="README.tr.md">Türkçe</a></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/screens/desktop-en-dark.webp">
@@ -67,7 +67,7 @@ On Windows it is Ctrl in place of ⌘, and Ctrl+Alt in place of ⌃⌥. The keys
 The bead, the panel, the player and the files are the same. These parts differ, because Windows offers no equal:
 
 - There are no captions yet.
-- A recorded window has to stay in front. What covers it is recorded too.
+- With the camera or a picture on, a recorded window has to stay in front. What covers it is recorded too.
 - The sound of the computer includes the small sounds of Boncuk, unless you turn them off.
 - The panes are solid instead of glass.
 
