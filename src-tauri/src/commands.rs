@@ -425,7 +425,7 @@ fn link(name: String) {
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
         "site" => system::open_link("https://boncuk.ramazandogna.com"),
         "changes" => system::open_link("https://github.com/ramazandogna/boncuk/blob/main/CHANGELOG.md"),
-        "problem" => system::open_link("https://github.com/ramazandogna/boncuk/issues/new"),
+        "problem" => system::open_link("https://github.com/ramazandogna/boncuk/issues/new/choose"),
         _ => {}
     }
 }
