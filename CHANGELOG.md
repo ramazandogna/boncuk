@@ -10,10 +10,10 @@ Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version
 
 ## 0.3.0 (27 December 2026)
 
-- First start: every permission on one page, with one button for all of them. Then what Boncuk does by itself: opening sound and video, updating, starting with the computer
-- Updates install by themselves while nobody is using Boncuk. Settings, About has a switch for it
+- First start: every permission on one page, with one button for all of them. Then opening sound and video with Boncuk, and starting with the computer, which is on unless you turn it off
+- Updates install by themselves while nobody is using Boncuk. The switch for looking for updates is gone
 - News comes as a notification, and waits under the panel until you have read it
-- Boncuk is counted once a day, without your name: version, system and country. [Everyone sees the sums](https://boncuk.ramazandogna.com/stats/), and Settings, About has a switch for it
+- Boncuk is counted once a day, without your name: version, system and country. [Everyone sees the sums](https://boncuk.ramazandogna.com/stats/), and Settings, About leads to the [privacy page](https://boncuk.ramazandogna.com/privacy/)
 - Windows: videos keep their full length. A still screen made them too short, or the recording could not be finished
 
 ## 0.2.0 (27 December 2026)

@@ -49,7 +49,7 @@ scripts/           trying the real app without a person at the mouse
 
 ## Windows
 
-Status: written and compiled for Windows, **not run there yet**. `.github/workflows/windows.yml` runs it on GitHub's Windows machines. Nothing below counts as proven before that.
+Status: `.github/workflows/windows.yml` runs it on GitHub's Windows machine. There the installed app records and finishes a video, and all tests pass (27 December 2026). **No real PC was tried yet.**
 
 `crates/win` has the names and functions of `crates/mac`, so `src-tauri` is one app for both: `main.rs` calls the right one `boncuk_host`. What both share is in `crates/core`: the physics of the cord, the session on disk, the choices of a render, the microphone.
 

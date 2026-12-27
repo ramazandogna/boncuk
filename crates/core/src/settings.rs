@@ -100,6 +100,7 @@ pub struct Settings {
     pub breeze: bool,
     pub keep_hours: KeepHours,
     pub sounds: Sounds,
+    /// The system hears of it when the first start is done.
     pub open_at_login: bool,
 
     pub quality: Quality,
@@ -121,12 +122,6 @@ pub struct Settings {
     pub caption_language: CaptionLanguage,
 
     pub announcements: bool,
-    /// Looks for a newer Boncuk once a day.
-    pub updates: bool,
-    /// Installs it too, while nobody is using Boncuk.
-    pub auto_update: bool,
-    /// Is one of the people that are counted, without a name or a number.
-    pub counted: bool,
     /// The person was asked whether sound and video should always open here.
     pub default_asked: bool,
     pub open_shortcut: String,
@@ -247,7 +242,7 @@ impl Default for Settings {
             breeze: true,
             keep_hours: KeepHours::default(),
             sounds: Sounds::default(),
-            open_at_login: false,
+            open_at_login: true,
             quality: Quality::default(),
             resolution: Resolution::default(),
             frame_rate: 60,
@@ -262,9 +257,6 @@ impl Default for Settings {
             start_speed: 1.0,
             caption_language: CaptionLanguage::default(),
             announcements: true,
-            updates: true,
-            auto_update: true,
-            counted: true,
             default_asked: false,
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),

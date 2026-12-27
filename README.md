@@ -42,7 +42,7 @@ You can also [build it yourself](CONTRIBUTING.md#build-and-run).
 | **Shrink** | Smaller copies, compared with the original before they are saved. |
 | **Clipboard** | Text, pictures and files that you copied, one key away in any app. |
 | **Player** | Speed, number keys to jump, full screen, captions made on the Mac (macOS 26). |
-| **Private** | No account, and recordings stay on your computer. Once a day Boncuk is counted without your name: version, system, country. You can turn that off, and [everyone sees the numbers](https://boncuk.ramazandogna.com/stats/). |
+| **Private** | No account, and recordings stay on your computer. Once a day Boncuk is counted without your name: version, system, country. [Everyone sees the numbers](https://boncuk.ramazandogna.com/stats/). [Privacy and security](https://boncuk.ramazandogna.com/privacy/). |
 | **Up to date** | A new version installs itself while you are not using Boncuk. You can turn that off too. |
 
 The exact behaviour of each one is in [docs/features.md](docs/features.md).

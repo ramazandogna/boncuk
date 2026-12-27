@@ -4,6 +4,7 @@
 //! set there, and how many days ago it did so last. There is no name and no number of a
 //! person or a computer in it, so nobody can be followed from one day to the next. The site
 //! keeps only sums, and shows them to everyone. `api/count.php` there is the other end.
+//! There is no switch for it. Settings, About says so, with the way to the privacy page.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,11 +27,11 @@ fn address() -> Option<String> {
 }
 
 impl App {
-    /// Says that this copy is used today, when the person has seen the choice and left it on.
+    /// Says that this copy is used today. A copy that was never set up is nobody yet.
     pub fn count(self: &Arc<Self>) {
         let settings = self.settings();
         let passed = (now() / DAY).saturating_sub(settings.last_count / DAY);
-        let Some(address) = address().filter(|_| settings.setup_seen && settings.counted && passed > 0) else { return };
+        let Some(address) = address().filter(|_| settings.setup_seen && passed > 0) else { return };
         let told = json!({
             "version": env!("CARGO_PKG_VERSION"),
             "system": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),

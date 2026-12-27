@@ -39,9 +39,6 @@ export interface Settings {
   startSpeed: number;
   captionLanguage: 'tr' | 'en' | 'ja';
   announcements: boolean;
-  updates: boolean;
-  autoUpdate: boolean;
-  counted: boolean;
   defaultAsked: boolean;
   openShortcut: string;
   recordShortcut: string;

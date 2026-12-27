@@ -72,6 +72,6 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [ ] Homebrew
 
 ## After 1.0
-- [ ] Windows (written in `crates/win` and compiled; not run on a Windows yet). Captions are missing there
+- [ ] Windows (records, finishes and survives a cut-off on GitHub's Windows machine; no real PC was tried yet). Captions are missing there
 - [ ] Highlighted clicks and keystrokes
 - [ ] Picture in picture, timeline previews

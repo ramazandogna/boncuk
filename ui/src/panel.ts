@@ -249,11 +249,9 @@ function permitsPage() {
 
 /** What Boncuk does by itself. People who had it before see this once, on its own. */
 function setupPage(alone: boolean) {
-  const flip = (key: 'autoUpdate' | 'counted' | 'openAtLogin', sign: Icon, word: Word, about: Word | null) =>
-    `<button class="st permit" role="switch" aria-checked="${app.settings[key]}" data-a="flipSetting" data-v="${key}"><span class="ic">${icon(sign)}</span><span>${w(word)}${about ? `<small>${w(about)}</small>` : ''}</span><i class="sw"></i></button>`;
   return `<div class="story gl" data-glass><h2>${w('setupTitle')}</h2><p>${w('setupText')}</p><div class="permits">${alone && app.permissions.notifications !== 'granted' ? permits(app, 'notifications') : ''}
     <div class="st permit"><span class="ic">${icon('play')}</span><span>${w('defaultOpen')}<small>${w('defaultNote')}</small></span>${app.isDefault ? `<span class="ok">${icon('check')}</span>` : `<button class="pl d" data-a="makeDefault">${w('defaultMake')}</button>`}</div>
-    ${flip('autoUpdate', 'update', 'autoUpdate', 'autoUpdateNote')}${flip('counted', 'people', 'counted', 'countedNote')}${flip('openAtLogin', 'general', 'openAtLogin', null)}</div>
+    <button class="st permit" role="switch" aria-checked="${app.settings.openAtLogin}" data-a="flipLogin"><span class="ic">${icon('general')}</span><span>${w('openAtLogin')}</span><i class="sw"></i></button></div>
     <div class="pr"><button class="pl d" data-a="setUp" ${keyed('Enter')}>${w(alone ? 'done' : 'next')}</button></div>${alone ? '' : dots(SETUP)}</div>`;
 }
 
@@ -583,7 +581,7 @@ const actions: Record<string, (value: string) => unknown> = {
     askingAll = false;
     render();
   },
-  async flipSetting(key) { sound('tik'); await call('set', { key, value: !app.settings[key as 'counted'] }); },
+  async flipLogin() { sound('tik'); await call('set', { key: 'openAtLogin', value: !app.settings.openAtLogin }); },
   makeDefault: () => call('make_default').then(refresh),
   async setUp() {
     if (story !== null) actions.story(String(INTRO));

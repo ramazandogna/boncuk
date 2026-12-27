@@ -421,13 +421,18 @@ pub const COFFEE: Option<&str> = None;
 
 /// Opens one of our own pages in the browser. Pages cannot open anything else.
 #[tauri::command(async)]
-fn link(name: String) {
+fn link(app: Shared, name: String) {
+    let turkish = crate::app::tongue(&app.settings()).code() == "tr";
     match name.as_str() {
         "author" => system::open_link("https://ramazandogna.com"),
         "coffee" => COFFEE.into_iter().for_each(system::open_link),
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
         "site" => system::open_link("https://boncuk.ramazandogna.com"),
+        // These are written in Turkish and in English.
+        "counts" if turkish => system::open_link("https://boncuk.ramazandogna.com/tr/sayilar/"),
         "counts" => system::open_link("https://boncuk.ramazandogna.com/stats/"),
+        "privacy" if turkish => system::open_link("https://boncuk.ramazandogna.com/tr/gizlilik/"),
+        "privacy" => system::open_link("https://boncuk.ramazandogna.com/privacy/"),
         "changes" => system::open_link("https://github.com/ramazandogna/boncuk/blob/main/CHANGELOG.md"),
         "problem" => system::open_link("https://github.com/ramazandogna/boncuk/issues/new/choose"),
         _ => {}
@@ -455,6 +460,13 @@ fn read_news(app: Shared, id: String) {
 #[tauri::command(async)]
 fn end_setup(app: Shared) {
     app.remember("setupSeen", true.into());
+    // It is on from the start, but the system learns of it only now, when it was seen.
+    // A development build must not stay in the list of the system.
+    if !cfg!(debug_assertions)
+        && let Err(e) = system::open_at_login(app.settings().open_at_login)
+    {
+        eprintln!("opening at login: {e}");
+    }
     app.changed();
     let app = app.inner().clone();
     std::thread::spawn(move || app.count());

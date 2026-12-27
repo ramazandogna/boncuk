@@ -1704,9 +1704,7 @@ impl App {
             return;
         }
         self.remember("lastCheck", library::now().into());
-        if settings.updates
-            && let Err(e) = self.look_for_update()
-        {
+        if let Err(e) = self.look_for_update() {
             eprintln!("looking for an update: {e}");
         }
         if !settings.announcements {

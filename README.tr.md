@@ -42,7 +42,7 @@ Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu bonc
 | **Küçültme** | Yeni dosya kaydedilmeden önce aslıyla karşılaştırılır. |
 | **Pano** | Kopyaladığınız yazı, görsel ve dosyalar her uygulamada tek tuş uzakta. |
 | **Oynatıcı** | Hız, rakamlarla sarma, tam ekran, Mac'te üretilen altyazı (macOS 26). |
-| **Gizlilik** | Hesap yok, kayıtlar bilgisayarınızda kalır. Boncuk günde bir kez adınız olmadan sayılır: sürüm, sistem, ülke. Kapatabilirsiniz; [sayıları herkes görür](https://boncuk.ramazandogna.com/tr/sayilar/). |
+| **Gizlilik** | Hesap yok, kayıtlar bilgisayarınızda kalır. Boncuk günde bir kez adınız olmadan sayılır: sürüm, sistem, ülke. [Sayıları herkes görür](https://boncuk.ramazandogna.com/tr/sayilar/). [Gizlilik ve güvenlik](https://boncuk.ramazandogna.com/tr/gizlilik/). |
 | **Güncel** | Yeni sürüm, siz Boncuk’u kullanmazken kendiliğinden kurulur. Bunu da kapatabilirsiniz. |
 
 Her birinin ayrıntısı [docs/features.md](docs/features.md) içinde. Ayrıntılı belgeler, herkes katkı verebilsin diye İngilizce.

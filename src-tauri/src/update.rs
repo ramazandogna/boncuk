@@ -102,8 +102,7 @@ impl App {
 
     /// Installs a new version while nobody is using Boncuk. Returns whether one waits for that.
     pub fn update_by_itself(self: &Arc<Self>) -> bool {
-        let settings = self.settings();
-        if !(settings.updates && settings.auto_update && self.has_update()) {
+        if !self.has_update() {
             return false;
         }
         // Somebody may start to use it during the download. Then it waits for the next time.
