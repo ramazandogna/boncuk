@@ -8,6 +8,14 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
+## 0.3.0 (27 December 2026)
+
+- First start: every permission on one page, with one button for all of them. Then what Boncuk does by itself: opening sound and video, updating, starting with the computer
+- Updates install by themselves while nobody is using Boncuk. Settings, About has a switch for it
+- News comes as a notification, and waits under the panel until you have read it
+- Boncuk is counted once a day, without your name: version, system and country. [Everyone sees the sums](https://boncuk.ramazandogna.com/stats/), and Settings, About has a switch for it
+- Windows: videos keep their full length. A still screen made them too short, or the recording could not be finished
+
 ## 0.2.0 (27 December 2026)
 
 Boncuk for Windows 10 and 11, 64-bit, with the same bead, panel, player and files as on the Mac.
