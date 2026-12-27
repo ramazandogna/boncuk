@@ -123,6 +123,10 @@ pub struct Settings {
     pub announcements: bool,
     /// Looks for a newer Boncuk once a day.
     pub updates: bool,
+    /// Installs it too, while nobody is using Boncuk.
+    pub auto_update: bool,
+    /// Is one of the people that are counted, without a name or a number.
+    pub counted: bool,
     /// The person was asked whether sound and video should always open here.
     pub default_asked: bool,
     pub open_shortcut: String,
@@ -146,7 +150,8 @@ pub struct Settings {
     pub clipboard_shortcut: String,
 
     pub story_seen: bool,
-    pub permissions_seen: bool,
+    /// The page with the choices about updates and counting was shown.
+    pub setup_seen: bool,
 
     /// Switches of the panel, remembered between recordings.
     pub use_microphone: bool,
@@ -162,6 +167,10 @@ pub struct Settings {
     /// Seconds since 1970 of the last daily check.
     pub last_check: u64,
     pub last_announcement: String,
+    /// The announcement that was read or put away in the panel.
+    pub seen_announcement: String,
+    /// Seconds since 1970 of the last time this copy was counted.
+    pub last_count: u64,
 }
 
 /// The keys of the panel that people can change, as the pages write them: `⌘+r`.
@@ -254,6 +263,8 @@ impl Default for Settings {
             caption_language: CaptionLanguage::default(),
             announcements: true,
             updates: true,
+            auto_update: true,
+            counted: true,
             default_asked: false,
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
@@ -268,7 +279,7 @@ impl Default for Settings {
             clip_limit: 50,
             clipboard_shortcut: "ctrl+alt+KeyV".into(),
             story_seen: false,
-            permissions_seen: false,
+            setup_seen: false,
             use_microphone: true,
             use_mac_sound: false,
             use_camera: false,
@@ -280,6 +291,8 @@ impl Default for Settings {
             picture: None,
             last_check: 0,
             last_announcement: String::new(),
+            seen_announcement: String::new(),
+            last_count: 0,
         }
     }
 }

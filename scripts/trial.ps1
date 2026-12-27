@@ -29,7 +29,7 @@ Start-Sleep 2; Look '2-shortcut'
 # Again, as somebody who has seen the first start, and with a recording.
 Stop-Process $app; Start-Sleep 2
 $data = New-Item -ItemType Directory -Force "$env:APPDATA/com.ramazandogna.boncuk"
-'{ "storySeen": true, "permissionsSeen": true, "askWhere": false, "countdown": 0, "useMicrophone": false, "language": "en" }' | Set-Content "$data/settings.json"
+'{ "storySeen": true, "setupSeen": true, "askWhere": false, "countdown": 0, "useMicrophone": false, "language": "en" }' | Set-Content "$data/settings.json"
 $app = Start-Process $exe -PassThru -RedirectStandardError "$out/errors.txt" -RedirectStandardOutput "$out/output.txt"
 Start-Sleep 6; Look '3-hanging'
 $before = Used; Start-Sleep 15; $used = ((Used) - $before) / 15 * 100

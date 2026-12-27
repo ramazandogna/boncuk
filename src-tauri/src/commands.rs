@@ -76,6 +76,8 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         position,
         set_position,
         link,
+        read_news,
+        end_setup,
         story,
         end_story,
         news,
@@ -425,6 +427,7 @@ fn link(name: String) {
         "coffee" => COFFEE.into_iter().for_each(system::open_link),
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
         "site" => system::open_link("https://boncuk.ramazandogna.com"),
+        "counts" => system::open_link("https://boncuk.ramazandogna.com/stats/"),
         "changes" => system::open_link("https://github.com/ramazandogna/boncuk/blob/main/CHANGELOG.md"),
         "problem" => system::open_link("https://github.com/ramazandogna/boncuk/issues/new/choose"),
         _ => {}
@@ -441,6 +444,20 @@ fn open_news(app: Shared, id: String) {
     if let Some(link) = app.news(false).into_iter().find(|n| n.id == id).and_then(|n| n.link) {
         system::open_link(&link);
     }
+}
+
+#[tauri::command(async)]
+fn read_news(app: Shared, id: String) {
+    app.read_news(&id);
+}
+
+/// The person has seen that Boncuk counts, and what it does by itself.
+#[tauri::command(async)]
+fn end_setup(app: Shared) {
+    app.remember("setupSeen", true.into());
+    app.changed();
+    let app = app.inner().clone();
+    std::thread::spawn(move || app.count());
 }
 
 #[tauri::command(async)]

@@ -9,6 +9,7 @@ extern crate boncuk_win as boncuk_host;
 
 mod app;
 mod commands;
+mod count;
 mod library;
 mod render;
 mod stage;

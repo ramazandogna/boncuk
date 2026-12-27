@@ -125,7 +125,7 @@ const pages: Record<Section, () => string> = {
   news: () => `<small>${w('newsNote')}</small><div class="nw">${news.map(n => `<article><time datetime="${escape(n.date)}">${day(n.date)}</time><b>${escape(n.title)}</b><p>${escape(n.text)}</p>${n.link
     ? `<button class="pl" data-a="story-link" data-v="${escape(n.id)}">${w('newsMore')}</button>` : ''}</article>`).join('')}</div>${toggle('announcements', w('announcements'))}`,
   about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')}${app.coffee ? '' : ` ${w('coffeeSoon')}`}</p><button class="pl d" data-a="link" data-v="${app.coffee ? 'coffee' : 'project'}">${w(app.coffee ? 'coffee' : 'project')}</button></div></div>
-    ${version()}${warning()}${toggle('updates', w('updates'), w('updatesNote'))}
+    ${version()}${warning()}${toggle('updates', w('updates'), w('updatesNote'))}${app.settings.updates ? toggle('autoUpdate', w('autoUpdate'), w('autoUpdateNote')) : ''}${toggle('counted', w('counted'), w('countedNote'))}${opens('counts', w('counts'))}
     ${opens('site', w('meet'), w('meetNote'))}${opens('changes', w('changes'))}${opens('problem', w('report'), w('reportNote'))}
     <div class="st"><span>${w('madeBy')}<small>Ramazan Doğan</small></span><button class="pl" data-a="story">${w('story')}</button></div>`,
 };

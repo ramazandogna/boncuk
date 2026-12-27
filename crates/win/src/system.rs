@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use boncuk_core::clips::Copied;
 use serde::{Deserialize, Serialize};
-use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+use windows::Data::Xml::Dom::XmlDocument;
+use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
+use windows::Win32::Globalization::{GetUserDefaultGeoName, GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Com::Urlmon::URLOpenBlockingStreamW;
@@ -16,7 +18,7 @@ use windows::Win32::System::Registry::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{PCWSTR, PWSTR, w};
+use windows::core::{HSTRING, PCWSTR, PWSTR, h, w};
 
 use crate::Result;
 use crate::view::Main;
@@ -78,6 +80,7 @@ pub enum Permission {
     Screen,
     Microphone,
     Camera,
+    Notifications,
 }
 
 /// What Windows thinks of a permission.
@@ -97,6 +100,7 @@ impl Permission {
             Self::Screen => return Grant::Granted,
             Self::Microphone => "microphone",
             Self::Camera => "webcam",
+            Self::Notifications => return notes_state(),
         };
         let store = format!(r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{name}");
         let places = [
@@ -122,6 +126,7 @@ impl Permission {
             Self::Screen => "ms-settings:privacy",
             Self::Microphone => "ms-settings:privacy-microphone",
             Self::Camera => "ms-settings:privacy-webcam",
+            Self::Notifications => "ms-settings:notifications",
         });
     }
 }
@@ -287,6 +292,47 @@ pub fn language() -> String {
         if end == 0 { "en".into() } else { String::from_utf16_lossy(&names[..end]) }
     }
 }
+
+/// The two letters of the country that the person chose for Windows.
+pub fn country() -> String {
+    let mut name = [0u16; 16];
+    let length = unsafe { GetUserDefaultGeoName(&mut name) };
+    // The length counts the zero at the end.
+    String::from_utf16_lossy(&name[..(length.max(1) as usize - 1).min(name.len())])
+}
+
+/// Our name for the notifications. The installer gives it to the entry in the start menu.
+const APP: &HSTRING = h!("com.ramazandogna.boncuk");
+
+fn notes_state() -> Grant {
+    let setting = ToastNotificationManager::CreateToastNotifierWithId(APP).and_then(|n| n.Setting());
+    // A Windows that does not know us yet says so with an error. It shows them all the same.
+    if setting.is_ok_and(|s| s != NotificationSetting::Enabled) { Grant::Denied } else { Grant::Granted }
+}
+
+/// Says something in the corner of the screen. A click opens `link`.
+pub fn notify(id: &str, title: &str, text: &str, link: Option<&str>) {
+    let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let opens = link.map_or(String::new(), |link| format!(r#" activationType="protocol" launch="{}""#, safe(link)));
+    let page = format!(
+        r#"<toast{opens}><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
+        safe(title),
+        safe(text)
+    );
+    let show = || -> windows::core::Result<()> {
+        let document = XmlDocument::new()?;
+        document.LoadXml(&HSTRING::from(page))?;
+        let toast = ToastNotification::CreateToastNotification(&document)?;
+        toast.SetTag(&HSTRING::from(id.chars().take(60).collect::<String>()))?;
+        ToastNotificationManager::CreateToastNotifierWithId(APP)?.Show(&toast)
+    };
+    if let Err(e) = show() {
+        eprintln!("the notification was not shown: {e}");
+    }
+}
+
+/// On Windows the link of a notification opens without us.
+pub fn answer_notes(_: impl Fn() + Send + Sync + 'static) {}
 
 /// Reads a small public file. Sends nothing about the person or the computer.
 pub fn fetch(link: &str) -> Option<Vec<u8>> {

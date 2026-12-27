@@ -25,6 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 use crate::ffi::{text, url};
+use crate::notes;
+pub use crate::notes::{answer_notes, notify};
 
 /// Puts the file itself on the clipboard, ready to paste into Finder, a mail or a chat.
 pub fn copy_file(path: &Path) -> bool {
@@ -54,6 +56,7 @@ pub enum Permission {
     Screen,
     Microphone,
     Camera,
+    Notifications,
 }
 
 /// What macOS thinks of a permission.
@@ -72,6 +75,9 @@ impl Permission {
         if self.granted() {
             return Grant::Granted;
         }
+        if self == Self::Notifications {
+            return notes::state();
+        }
         let status = |p: Self| unsafe { AVCaptureDevice::authorizationStatusForMediaType(p.media()) };
         if self == Self::Screen || status(self) == AVAuthorizationStatus::NotDetermined { Grant::Unasked } else { Grant::Denied }
     }
@@ -83,6 +89,7 @@ impl Permission {
     pub fn granted(self) -> bool {
         match self {
             Self::Screen => CGPreflightScreenCaptureAccess(),
+            Self::Notifications => notes::state() == Grant::Granted,
             _ => unsafe { AVCaptureDevice::authorizationStatusForMediaType(self.media()) == AVAuthorizationStatus::Authorized },
         }
     }
@@ -96,6 +103,9 @@ impl Permission {
         if self == Self::Screen {
             return CGRequestScreenCaptureAccess();
         }
+        if self == Self::Notifications {
+            return notes::ask();
+        }
         let (tx, rx) = mpsc::channel();
         let done = RcBlock::new(move |granted: Bool| {
             let _ = tx.send(granted.as_bool());
@@ -105,10 +115,14 @@ impl Permission {
     }
 
     pub fn open_settings(self) {
+        if self == Self::Notifications {
+            return open_link("x-apple.systempreferences:com.apple.Notifications-Settings.extension");
+        }
         let page = match self {
             Self::Screen => "ScreenCapture",
             Self::Microphone => "Microphone",
             Self::Camera => "Camera",
+            Self::Notifications => return,
         };
         open_link(&format!("x-apple.systempreferences:com.apple.preference.security?Privacy_{page}"));
     }
@@ -222,6 +236,25 @@ pub fn language() -> String {
     objc2_foundation::NSLocale::preferredLanguages().firstObject().map_or("en".into(), |l| l.to_string())
 }
 
+/// The two letters of the country that this Mac is in, as far as its time zone tells. The
+/// region of the settings comes second: many people leave the one of another country.
+pub fn country() -> String {
+    let zone = objc2_foundation::NSTimeZone::localTimeZone().name().to_string();
+    let list = std::fs::read_to_string("/usr/share/zoneinfo/zone.tab").unwrap_or_default();
+    country_in(&list, &zone)
+        .or_else(|| objc2_foundation::NSLocale::currentLocale().regionCode().map(|c| c.to_string()))
+        .unwrap_or_default()
+}
+
+/// Lines like `JP	+353916+1394441	Asia/Tokyo`.
+fn country_in(list: &str, zone: &str) -> Option<String> {
+    list.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .find(|parts| parts.get(2) == Some(&zone))
+        .map(|parts| parts[0].to_string())
+}
+
 /// Reads a small public file. Sends nothing about the person or the Mac.
 pub fn fetch(link: &str) -> Option<Vec<u8>> {
     let url = NSURL::URLWithString(&NSString::from_str(link))?;
@@ -235,5 +268,18 @@ pub fn local_time() -> [i32; 5] {
         let mut at = std::mem::zeroed::<libc::tm>();
         libc::localtime_r(&now, &mut at);
         [at.tm_year + 1900, at.tm_mon + 1, at.tm_mday, at.tm_hour, at.tm_min]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_zone_knows_the_country() {
+        let list = std::fs::read_to_string("/usr/share/zoneinfo/zone.tab").unwrap();
+        for (zone, country) in [("Asia/Tokyo", Some("JP")), ("Europe/Istanbul", Some("TR")), ("UTC", None)] {
+            assert_eq!(country_in(&list, zone).as_deref(), country);
+        }
     }
 }

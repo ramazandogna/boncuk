@@ -45,6 +45,7 @@ const DISK_WARN: u64 = 5_000_000_000;
 const DAY: u64 = 24 * 3600;
 /// How far one press goes back in a voice take.
 const BACK: u64 = 10 * SECOND;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NEWS: &str = "https://raw.githubusercontent.com/ramazandogna/boncuk/main/announcements.json";
 
 /// Files that arrived before the app was ready for them.
@@ -142,6 +143,8 @@ pub struct Snapshot {
     render: Option<render::Job>,
     /// Sound and video open in Boncuk when they are double-clicked.
     is_default: bool,
+    /// The newest announcement, until it was read or put away.
+    news: Option<News>,
     /// There is a page where people can buy a coffee.
     coffee: bool,
     permissions: Permissions,
@@ -154,6 +157,7 @@ struct Permissions {
     microphone: Grant,
     camera: Grant,
     documents: Grant,
+    notifications: Grant,
 }
 
 #[derive(Serialize)]
@@ -274,6 +278,8 @@ impl App {
         });
         tauri.manage(app.clone());
         Stage::build(&handle, &settings)?;
+        let answers = app.clone();
+        system::answer_notes(move || answers.open_from_icon());
         // macOS tells about files with an event, Windows on the command line.
         #[cfg(windows)]
         Self::open_files(&handle, files_in(std::env::args().skip(1)));
@@ -294,13 +300,15 @@ impl App {
                 app.recover();
                 loop {
                     app.daily();
-                    std::thread::sleep(Duration::from_secs(DAY / 4));
+                    app.count();
+                    let waits = app.update_by_itself();
+                    std::thread::sleep(Duration::from_secs(if waits { 600 } else { DAY / 4 }));
                 }
             }
         });
         #[cfg(all(debug_assertions, target_os = "macos"))]
         crate::trial::start(&app);
-        if !settings.story_seen || app.asks_permissions() {
+        if !settings.story_seen || app.asks_setup() {
             app.toggle_panel();
         }
         Ok(())
@@ -467,6 +475,16 @@ impl App {
         free
     }
 
+    /// Nobody would notice if Boncuk was gone for a moment, and nothing would be lost.
+    pub fn is_unused(&self) -> bool {
+        let inner = self.lock();
+        let nothing = !inner.phase.is_busy() && !inner.voice.exists() && inner.settings.setup_seen;
+        drop(inner);
+        let windows = self.handle.webview_windows();
+        let shown = windows.values().any(|w| w.label() != "panel" && w.is_visible().unwrap_or(true));
+        nothing && !shown && !self.render.is_working() && !self.is_open()
+    }
+
     pub fn is_open(&self) -> bool {
         ask_stage(&self.handle, |stage| stage.is_open()) == Some(true)
     }
@@ -480,6 +498,8 @@ impl App {
     pub fn snapshot(&self) -> Snapshot {
         let desk = ask_stage(&self.handle, |s| s.desk());
         let documents = self.documents_state();
+        // These look at the settings or wait for macOS, so they come before the lock.
+        let (news, notifications) = (self.unread(), Permission::Notifications.state());
         let home = self.documents.parent().unwrap_or(&self.documents);
         let short = |kind| {
             let folder = self.folder(kind);
@@ -505,12 +525,14 @@ impl App {
             update: self.update.lock().unwrap().view(),
             render: self.render.job(),
             is_default: system::opens_media(),
+            news,
             coffee: crate::commands::COFFEE.is_some(),
             permissions: Permissions {
                 screen: Permission::Screen.state(),
                 microphone: Permission::Microphone.state(),
                 camera: Permission::Camera.state(),
                 documents,
+                notifications,
             },
             folders,
         }
@@ -678,7 +700,7 @@ impl App {
             || self.asking.load(Ordering::Relaxed)
             || self.aside.load(Ordering::Relaxed)
             || self.awaits_file.load(Ordering::Relaxed)
-            || self.asks_permissions()
+            || self.asks_setup()
         {
             return;
         }
@@ -916,9 +938,9 @@ impl App {
         self.is_starting(attempt)
     }
 
-    /// The panel shows the permissions until they are given or put off.
-    fn asks_permissions(&self) -> bool {
-        !self.settings().permissions_seen && [Permission::Screen, Permission::Microphone].iter().any(|p| !p.granted())
+    /// The panel shows what Boncuk does by itself until the person has seen it.
+    fn asks_setup(&self) -> bool {
+        !self.settings().setup_seen
     }
 
     fn ask_for(self: &Arc<Self>, permission: Permission) -> bool {
@@ -1692,15 +1714,40 @@ impl App {
         }
         let Some(newest) = self.fetch_news().and_then(|all| all.into_iter().next()) else { return };
         if newest.id != settings.last_announcement {
-            self.remember("lastAnnouncement", newest.id.into());
-            self.notice("news", &newest.text);
+            self.remember("lastAnnouncement", newest.id.clone().into());
+            if settings.last_announcement.is_empty() {
+                // Somebody who has just met Boncuk has missed nothing.
+                return self.read_news(&newest.id);
+            }
+            system::notify(&newest.id, &newest.title, &newest.text, newest.link.as_deref());
+            self.changed();
         }
+    }
+
+    /// The announcement that waits in the panel.
+    fn unread(&self) -> Option<News> {
+        let settings = self.settings();
+        if !settings.announcements || settings.last_announcement == settings.seen_announcement {
+            return None;
+        }
+        self.news(false).into_iter().find(|n| n.id == settings.last_announcement)
+    }
+
+    pub fn read_news(self: &Arc<Self>, id: &str) {
+        self.remember("seenAnnouncement", id.into());
+        self.changed();
     }
 
     /// The published announcements. They are kept for when there is no network.
     fn fetch_news(&self) -> Option<Vec<News>> {
-        let found = system::fetch(NEWS)?;
-        let all = news::read(&found, tongue(&self.settings()).code());
+        #[allow(unused_mut)]
+        let mut link = NEWS.to_string();
+        #[cfg(debug_assertions)]
+        if let Some(other) = std::env::var("BONCUK_NEWS").ok().filter(|link| !link.is_empty()) {
+            link = other;
+        }
+        let found = system::fetch(&link)?;
+        let all = news::read(&found, tongue(&self.settings()).code(), VERSION);
         if !all.is_empty()
             && let Err(e) = write_atomically(&self.data.join("news.json"), &found)
         {
@@ -1715,12 +1762,12 @@ impl App {
         let settings = self.settings();
         let code = tongue(&settings).code();
         let fresh = if look && settings.announcements { self.fetch_news() } else { None };
-        let kept = || std::fs::read(self.data.join("news.json")).ok().map(|file| news::read(&file, code));
+        let kept = || std::fs::read(self.data.join("news.json")).ok().map(|file| news::read(&file, code, VERSION));
         fresh
             .filter(|all| !all.is_empty())
             .or_else(kept)
             .filter(|all| !all.is_empty())
-            .unwrap_or_else(|| news::read(news::BUILT_IN, code))
+            .unwrap_or_else(|| news::read(news::BUILT_IN, code, VERSION))
     }
 
     /// The app is quitting. A recording is closed, and finished at the next start.
