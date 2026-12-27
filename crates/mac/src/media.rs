@@ -158,6 +158,11 @@ impl Output {
     }
 }
 
+/// How long a recording really is. The Mac counts only what is in the file.
+pub fn length(path: &Path) -> Result<f64> {
+    describe(path).map(|d| d.seconds)
+}
+
 /// Samples come from Objective-C or from Core Foundation, with different owners.
 pub(crate) enum SampleRef {
     Read(Retained<CMSampleBuffer>),
