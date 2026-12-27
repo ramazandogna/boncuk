@@ -66,7 +66,7 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [x] Updates by itself while nobody uses Boncuk
 - [x] Updates (from a server on the same Mac, not from GitHub yet)
 - [ ] Boncuk as the player that opens sound and video (written; it changes the Mac's settings, so it was not tried)
-- [x] One app for Apple silicon and Intel (the Intel half was only started through Rosetta)
+- [x] One app for Apple silicon and Intel (the Intel half recorded a whole screen through Rosetta; no real Intel Mac was tried)
 - [x] The first start asks for the language
 - [ ] A certificate from Apple, so that macOS does not stop the first start
 - [ ] Homebrew
