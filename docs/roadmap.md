@@ -47,7 +47,7 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 A box is ticked where the running app was driven and looked at. The rest has unit tests, and its pages were tried in a headless browser.
 - [ ] Gaze, hover, breeze, three sizes, menu bar icon
 - [ ] A click somewhere else closes the panel and the settings
-- [ ] Permissions during setup
+- [ ] Permissions during setup (the pages show, and what was given is seen; the button that asks for all was not pressed on a Mac that knows none of them)
 - [ ] One picker for display, window and area, with several displays
 - [ ] Countdown on the bead
 - [x] Ten seconds back, go on, stop with the mouse while speaking
@@ -60,7 +60,10 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 ## 8. Release
 - [x] Twelve languages (every page was looked at for labels that do not fit; no native speaker has read them)
 - [ ] VoiceOver, Reduce Motion (written, not tried)
-- [ ] Announcements (written, not tried against the published file)
+- [x] Announcements in the panel (from a server on the same Mac)
+- [ ] Announcements as notifications (written; macOS had them refused on the Mac where it was tried)
+- [x] Counting, with the server part in PHP 8.3, 30 at once
+- [x] Updates by itself while nobody uses Boncuk
 - [x] Updates (from a server on the same Mac, not from GitHub yet)
 - [ ] Boncuk as the player that opens sound and video (written; it changes the Mac's settings, so it was not tried)
 - [x] One app for Apple silicon and Intel (the Intel half was only started through Rosetta)

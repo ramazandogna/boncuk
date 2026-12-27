@@ -79,7 +79,7 @@ Status: written and compiled for Windows, **not run there yet**. `.github/workfl
    - The breeze is one timer that fires after 50 to 180 seconds, with a wide tolerance. It draws for a moment and stops.
    - The clipboard history looks at the change count once a second, because macOS tells nobody when something is copied. It is off by default. Measured on the same Mac over 30 seconds: 0.0075% of one core.
    - The gaze is not a timer. It reacts to pointer events, and costs nothing while the pointer rests.
-7. **The network is used for two things:** the daily update check and the announcements file.
+7. **The network is used for three things:** the update, the announcements file and one mark a day for counting (`src-tauri/src/count.rs`). The mark has the version, the system, the country and the days since the last one. The days let the site tell a new person and a new month without giving anyone a number. On the Mac the country comes from the time zone, because many people keep the region of another country.
 8. **Deleting means the Trash.** Clips of the clipboard history are the exception: they are deleted.
 9. **A drag starts in the page and belongs to macOS.** WebKit cannot drag files out, so the page asks and `crates/mac/src/drag.rs` starts the session. When the button was let go in between, macOS gives no session although its header promises one; that case is allowed for.
 10. **A start can be taken back.** Choosing on the screen and the countdown happen in `starting`. Each start has a number, so a countdown that was cancelled cannot start a newer recording.
@@ -142,7 +142,9 @@ Run on 26 December 2026, the same way:
 | Update pressed while recording | Nothing happens to the recording |
 | A good archive | Installed and opened again as 0.1.1. Screen and microphone are still allowed |
 
-Not tried: an update from a real release on GitHub.
+**Update by itself**, the same way, 0.2.0 to a test build that calls itself 0.9.0: with the panel closed it was installed and running 7 seconds after the start. With a page open it stayed 0.2.0 and waited.
+
+Not tried: an update from a real release on GitHub, and the update by itself on Windows.
 
 ## Shrink, step by step
 

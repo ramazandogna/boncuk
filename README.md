@@ -1,21 +1,21 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="A cobalt glass eye bead on a red cord"></p>
 <h1 align="center">Boncuk</h1>
 <p align="center">A small, free and open-source screen and voice recorder that hangs from the top of your screen. For Mac and Windows.</p>
-<p align="center"><b><a href="https://boncuk.ramazandogna.com">Download</a></b> · <a href="CHANGELOG.md">What is in each version</a> · <a href="README.tr.md">Türkçe</a></p>
+<p align="center"><b><a href="https://boncuk.ramazandogna.com">Download</a></b> · <a href="CHANGELOG.md">What is in each version</a> · <a href="https://boncuk.ramazandogna.com/stats/">Numbers</a> · <a href="README.tr.md">Türkçe</a></p>
+
+<p align="center"><a href="https://boncuk.ramazandogna.com/assets/boncuk-intro-av1-1080-D_0HyWOb.mp4"><img src="design/film/preview.webp" width="800" alt="Watch the film about Boncuk, 1 minute 16 seconds"></a><br>
+<sub><b><a href="https://boncuk.ramazandogna.com/assets/boncuk-intro-av1-1080-D_0HyWOb.mp4">Watch the film with sound</a></b>, 76 seconds · <a href="design/film/boncuk-intro-en.mp4">H.264, for older devices</a></sub></p>
+
+In Turkey, a *nazar boncuğu* is a glass eye that hangs in the place you treasure most and takes the bad look on itself. This one hangs from the notch, or from the top of a screen without one, and watches your screen when you ask it to.
+
+- **You said a sentence wrong.** Select it and say it again. No editor needed.
+- **The file is too big to send.** Name a size and it gets there.
+- **You copied something an hour ago.** One key brings it back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/screens/desktop-en-dark.webp">
   <img src="design/screens/desktop-en-light.webp" alt="The bead hanging from the notch with its panel open">
 </picture>
-
-In Turkey, a *nazar boncuğu* is a glass eye that hangs in the place you treasure most and takes the bad look on itself. This one hangs from the notch, or from the top of a screen without one, and watches your screen when you ask it to.
-
-<p align="center"><a href="https://boncuk.ramazandogna.com/#film"><img src="design/film/cover.webp" alt="Watch the film about Boncuk, 1 minute 16 seconds"></a><br>
-<sub>Boncuk in 76 seconds, with sound. <a href="design/film/boncuk-intro-en.mp4">The film as a file</a></sub></p>
-
-- **You said a sentence wrong.** Select it and say it again. No editor needed.
-- **The file is too big to send.** Name a size and it gets there.
-- **You copied something an hour ago.** One key brings it back.
 
 ## Install
 
@@ -42,7 +42,8 @@ You can also [build it yourself](CONTRIBUTING.md#build-and-run).
 | **Shrink** | Smaller copies, compared with the original before they are saved. |
 | **Clipboard** | Text, pictures and files that you copied, one key away in any app. |
 | **Player** | Speed, number keys to jump, full screen, captions made on the Mac (macOS 26). |
-| **Private** | No account, no server, no tracking. Recordings stay on your computer. |
+| **Private** | No account, and recordings stay on your computer. Once a day Boncuk is counted without your name: version, system, country. You can turn that off, and [everyone sees the numbers](https://boncuk.ramazandogna.com/stats/). |
+| **Up to date** | A new version installs itself while you are not using Boncuk. You can turn that off too. |
 
 The exact behaviour of each one is in [docs/features.md](docs/features.md).
 

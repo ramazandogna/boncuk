@@ -1,21 +1,21 @@
 <p align="center"><img src="design/icon/boncuk.svg" width="112" alt="Kırmızı ipte kobalt cam boncuk"></p>
 <h1 align="center">Boncuk</h1>
 <p align="center">Ekranınızın tepesine asılan küçük, ücretsiz ve açık kaynak ekran ve ses kaydedici. Mac ve Windows için.</p>
-<p align="center"><b><a href="https://boncuk.ramazandogna.com">İndirin</a></b> · <a href="CHANGELOG.md">Hangi sürümde ne var</a> · <a href="README.md">English</a></p>
+<p align="center"><b><a href="https://boncuk.ramazandogna.com">İndirin</a></b> · <a href="CHANGELOG.md">Hangi sürümde ne var</a> · <a href="https://boncuk.ramazandogna.com/tr/sayilar/">Sayılar</a> · <a href="README.md">English</a></p>
+
+<p align="center"><a href="https://boncuk.ramazandogna.com/assets/boncuk-intro-av1-1080-D_0HyWOb.mp4"><img src="design/film/preview.webp" width="800" alt="Boncuk’un filmini izleyin, 1 dakika 16 saniye"></a><br>
+<sub><b><a href="https://boncuk.ramazandogna.com/assets/boncuk-intro-av1-1080-D_0HyWOb.mp4">Filmi sesli izleyin</a></b>, 76 saniye, İngilizce · <a href="design/film/boncuk-intro-en.mp4">Eski cihazlar için H.264</a></sub></p>
+
+Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu boncuk da çentikte, çentik yoksa ekranın tepesinde durur; siz isteyince ekranınıza bakar.
+
+- **Bir cümleyi yanlış söylediniz.** Seçip yeniden söyleyin. Düzenleme programı gerekmez.
+- **Dosya göndermek için çok büyük.** Boyutu söyleyin, o sığdırsın.
+- **Bir saat önce bir şey kopyalamıştınız.** Tek tuşla geri gelir.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/screens/desktop-tr-dark.webp">
   <img src="design/screens/desktop-tr-light.webp" alt="Çentikten sarkan boncuk ve açık paneli">
 </picture>
-
-Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu boncuk da çentikte, çentik yoksa ekranın tepesinde durur; siz isteyince ekranınıza bakar.
-
-<p align="center"><a href="https://boncuk.ramazandogna.com/tr/#film"><img src="design/film/cover.webp" alt="Boncuk’un filmini izleyin, 1 dakika 16 saniye"></a><br>
-<sub>76 saniyede Boncuk; İngilizce, sesli. <a href="design/film/boncuk-intro-en.mp4">Filmin dosyası</a></sub></p>
-
-- **Bir cümleyi yanlış söylediniz.** Seçip yeniden söyleyin. Düzenleme programı gerekmez.
-- **Dosya göndermek için çok büyük.** Boyutu söyleyin, o sığdırsın.
-- **Bir saat önce bir şey kopyalamıştınız.** Tek tuşla geri gelir.
 
 ## Kurulum
 
@@ -42,7 +42,8 @@ Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu bonc
 | **Küçültme** | Yeni dosya kaydedilmeden önce aslıyla karşılaştırılır. |
 | **Pano** | Kopyaladığınız yazı, görsel ve dosyalar her uygulamada tek tuş uzakta. |
 | **Oynatıcı** | Hız, rakamlarla sarma, tam ekran, Mac'te üretilen altyazı (macOS 26). |
-| **Gizlilik** | Hesap, sunucu, takip yok. Kayıtlar bilgisayarınızda kalır. |
+| **Gizlilik** | Hesap yok, kayıtlar bilgisayarınızda kalır. Boncuk günde bir kez adınız olmadan sayılır: sürüm, sistem, ülke. Kapatabilirsiniz; [sayıları herkes görür](https://boncuk.ramazandogna.com/tr/sayilar/). |
+| **Güncel** | Yeni sürüm, siz Boncuk’u kullanmazken kendiliğinden kurulur. Bunu da kapatabilirsiniz. |
 
 Her birinin ayrıntısı [docs/features.md](docs/features.md) içinde. Ayrıntılı belgeler, herkes katkı verebilsin diye İngilizce.
 

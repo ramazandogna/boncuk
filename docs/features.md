@@ -25,8 +25,8 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 - The first page asks for the language. The Mac's own is already chosen, or English when Boncuk does not speak it. **1.0**
 - One page says what Boncuk is: it records the screen, records the voice and remembers what you copy. Two more show how, and then the bead gets its place. **1.0**
-- Only the two permissions that every recording needs are asked for at the start: screen and microphone. Each has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
-- The camera and the Documents folder are asked for the first time they are used. **1.0**
+- The second page has every permission: screen, microphone, camera, the Documents folder and notifications. One button asks for all of them, one after the other, the screen last because it needs a restart; the first start goes on where it was. Each also has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
+- The third page says what Boncuk does by itself: opening sound and video, updating, being counted, starting with the computer. People who come from an older version see this page once. **1.0**
 
 ## Screen recording
 
@@ -127,10 +127,11 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Interface in twelve languages: Turkish, English, German, Spanish, French, Portuguese, Russian, Arabic (right to left), Hindi, Chinese, Japanese and Korean. Light and dark, usable with the keyboard and VoiceOver. **1.0**
 - Respects Reduce Motion and Reduce Transparency. **1.0**
 - Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
-- Looks for an update once a day and says when there is one. Downloads and installs it only when asked, and never while recording. A download must carry the project's signature. The check can be turned off. **1.0**
-- Announcements come from a file in this repository, once a day, and can be turned off. **1.0**
+- Looks for an update once a day and installs it by itself while nobody is using Boncuk: nothing is recorded or rendered, no voice take is open, and the panel, the player and the settings are closed. With that turned off it only says that there is one. A download must carry the project's signature. **1.0**
+- Announcements come from a file in this repository, once a day. A new one comes as a notification and waits under the panel until it is read or put away. It can be meant for one system, or only for versions below a certain one. They can be turned off. **1.0**
+- Counts its people without knowing them. The sums are public on the site. It can be turned off, and nothing is sent before the page that says so was seen. **1.0**
 - The Boncuk name sits quietly in the player, the viewer and settings. It is never put on your recordings. **1.0**
 
 ## Not planned
 
-Timeline editing, effects, cloud storage, accounts, analytics.
+Timeline editing, effects, cloud storage, accounts, anything that follows a person.
