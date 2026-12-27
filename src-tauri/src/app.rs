@@ -1191,7 +1191,7 @@ impl App {
 
     fn finish_session(self: &Arc<Self>, session: &Path) -> Result<PathBuf, String> {
         let out = self.new_file(true, "mp4")?;
-        session::finish(session, self.polish(), &out, |path| media::describe(path).map(|d| d.seconds), media::join)?;
+        session::finish(session, self.polish(), &out, media::length, media::join)?;
         system::mark(&out)?;
         // The raw files are not deleted, so a mistake in here can be undone.
         if let Err(e) = system::move_to_trash(session) {

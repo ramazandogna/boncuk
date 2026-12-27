@@ -189,6 +189,29 @@ pub fn describe(path: &Path) -> Result<Description> {
     Ok(about)
 }
 
+/// How long one of our recordings really is. One that was cut off may still promise its
+/// whole length, so the end is looked at: our frames never lie further apart than half a second.
+pub fn length(path: &Path) -> Result<f64> {
+    let told = describe(path)?.seconds;
+    let Ok(picture) = Movie::open(path, VIDEO, None) else { return Ok(told) };
+    let end_from = |start: f64| {
+        let mut end = 0.0f64;
+        if start == 0.0 || picture.seek(start).is_ok() {
+            while let Ok(Some((time, sample))) = picture.next() {
+                let lasts = unsafe { sample.GetSampleDuration() }.unwrap_or(0) as f64 / TICKS;
+                end = end.max(time + lasts);
+            }
+        }
+        end
+    };
+    if end_from((told - 3.0).max(0.0)) > told - 1.0 {
+        return Ok(told);
+    }
+    // Nothing there: go through all of it. The frames are read, but not unpacked.
+    picture.seek(0.0)?;
+    Ok(end_from(0.0))
+}
+
 /// The nearest rate that the encoder of Windows can write.
 pub(crate) fn aac_bits(bits: u32) -> u32 {
     *AAC.iter().min_by_key(|b| b.abs_diff(bits)).expect("a list with four")

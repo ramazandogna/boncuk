@@ -140,9 +140,8 @@ fn a_recording_shows_what_it_should_and_can_be_made_smaller() {
         assert!(!(g > 150 && r < 90 && b < 90), "our own window is in the recording: {r} {g} {b}");
 
         let done = folder.path().join("done.mp4");
-        let length_of = |p: &Path| media::describe(p).map(|d| d.seconds);
         let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
-        session::finish(&raw, plain(), &done, length_of, join).unwrap();
+        session::finish(&raw, plain(), &done, media::length, join).unwrap();
         let whole = media::describe(&done).unwrap();
         println!("the finished recording: {whole:?}");
         assert!((whole.seconds - about.seconds).abs() < 0.4, "{whole:?}");
@@ -245,9 +244,8 @@ fn a_recording_that_was_cut_off_can_still_be_finished() {
         // As after a crash: the end of the file is missing.
         std::fs::write(&picture, &whole[..whole.len() * 7 / 10]).unwrap();
         let done = folder.path().join("done.mp4");
-        let length_of = |p: &Path| media::describe(p).map(|d| d.seconds);
         let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
-        session::finish(&raw, plain(), &done, length_of, join).unwrap();
+        session::finish(&raw, plain(), &done, media::length, join).unwrap();
         let about = media::describe(&done).unwrap();
         println!("after a crash: {about:?}");
         assert!(about.seconds > 0.8, "{about:?}");
