@@ -246,7 +246,7 @@ pub fn country() -> String {
         .unwrap_or_default()
 }
 
-/// Lines like `JP	+353916+1394441	Asia/Tokyo`.
+/// Each line has the country, a place on the map and the zone, with tabs in between.
 fn country_in(list: &str, zone: &str) -> Option<String> {
     list.lines()
         .filter(|line| !line.starts_with('#'))
