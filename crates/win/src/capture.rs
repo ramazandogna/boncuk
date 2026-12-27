@@ -105,7 +105,10 @@ struct Sink {
 struct State {
     timeline: Timeline,
     image: Option<Shared<IMFSample>>,
-    /// Place of the last written frame.
+    /// The newest frame and its place. It is written when the next one comes, because the
+    /// file counts time by how long each frame lasts.
+    held: Option<(Shared<IMFSample>, f64)>,
+    /// Place of the newest frame.
     last: Option<f64>,
     finished: bool,
 }
@@ -117,17 +120,25 @@ impl Sink {
         }
     }
 
-    /// Writes the current image at `place`. Times must grow, so an older one is skipped.
+    /// Puts the current image at `place`. Times must grow, so an older one is skipped.
     fn write_frame(&self, state: &mut State, place: f64) {
         let Some(image) = &state.image else { return };
         if state.finished || state.last.is_some_and(|last| place <= last) {
             return;
         }
-        let written = again(&image.0, (place * TICKS) as i64, self.length).and_then(|s| self.output.write(self.track, &s));
-        match written {
-            Ok(()) => state.last = Some(place),
-            Err(error) => self.fail(state, error),
+        let next = (Shared(image.0.clone()), place);
+        state.last = Some(place);
+        if let Some(before) = state.held.replace(next)
+            && let Err(error) = self.write_held(before, ticks(place))
+        {
+            self.fail(state, error);
         }
+    }
+
+    /// Writes a frame that is seen until `end`.
+    fn write_held(&self, (image, place): (Shared<IMFSample>, f64), end: i64) -> Result<()> {
+        let start = ticks(place);
+        self.output.write(self.track, &again(&image.0, start, (end - start).max(1))?)
     }
 
     fn sound(&self, track: Track, samples: &[f32], format: Format, time: f64) {
@@ -136,6 +147,10 @@ impl Sink {
             input.add(track, format, place, samples.to_vec());
         }
     }
+}
+
+fn ticks(seconds: f64) -> i64 {
+    (seconds * TICKS) as i64
 }
 
 /// The same picture at another time.
@@ -326,6 +341,12 @@ impl Recording {
             let mut state = self.sink.state.lock().unwrap();
             if let Some(place) = state.timeline.place(end) {
                 self.sink.write_frame(&mut state, place);
+            }
+            if let Some(last) = state.held.take() {
+                let end = ticks(last.1) + self.sink.length;
+                if let Err(error) = self.sink.write_held(last, end) {
+                    self.sink.fail(&mut state, error);
+                }
             }
             state.finished = true;
             state.image = None;
