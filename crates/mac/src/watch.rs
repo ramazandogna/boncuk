@@ -110,24 +110,31 @@ pub fn whose_under(mtm: MainThreadMarker) -> Whose {
     app.map_or(Whose::Other, |app| whose(&app))
 }
 
-/// Another app fills this whole display. A space of its own has no desktop, which is how
-/// it differs from a window that is only large.
+/// Other apps fill this whole display. A space of its own has no desktop, which is how it
+/// differs from windows that are only large.
 pub fn is_covered(display: CGRect) -> Option<bool> {
     let list = windows(CGWindowListOption::OptionOnScreenOnly, 0);
-    let there = |level: i64| {
-        list.iter().filter(move |w| number_in(w, unsafe { kCGWindowLayer }) == Some(level)).filter_map(|w| bounds(w)).any(
-            move |r| {
-                let (bottom, end) = (r.origin.y + r.size.height, display.origin.y + display.size.height);
-                // Beside a notch the window starts below the menu bar.
-                let top = r.origin.y - display.origin.y;
-                r.origin.x == display.origin.x
-                    && r.size.width == display.size.width
-                    && bottom >= end
-                    && (0.0..=48.0).contains(&top)
-            },
-        )
+    let at = |level: i64| -> Vec<CGRect> {
+        list.iter().filter(|w| number_in(w, unsafe { kCGWindowLayer }) == Some(level)).filter_map(|w| bounds(w)).collect()
     };
-    Some(there(0) && !there(CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey) as i64))
+    let desktop = at(CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey) as i64);
+    Some(!fills(&desktop, display) && fills(&at(0), display))
+}
+
+/// Together, because a browser has a window for its bar and one for the page, and two apps
+/// can share a display. Looks at some points, away from the menu bar and from the line
+/// between two apps.
+fn fills(windows: &[CGRect], display: CGRect) -> bool {
+    let inside = |r: &CGRect, x: f64, y: f64| {
+        (r.origin.x..r.origin.x + r.size.width).contains(&x) && (r.origin.y..r.origin.y + r.size.height).contains(&y)
+    };
+    [0.02, 0.22, 0.42, 0.58, 0.78, 0.98].iter().all(|across| {
+        [0.06, 0.2, 0.4, 0.6, 0.8, 0.99].iter().all(|down| {
+            let x = display.origin.x + display.size.width * across;
+            let y = display.origin.y + display.size.height * down;
+            windows.iter().any(|r| inside(r, x, y))
+        })
+    })
 }
 
 type Info = CFDictionary<CFString, objc2_core_foundation::CFType>;
@@ -147,4 +154,28 @@ fn bounds(window: &Info) -> Option<CGRect> {
     let value = window.get(unsafe { kCGWindowBounds })?;
     let mut r = CGRect::default();
     unsafe { CGRectMakeWithDictionaryRepresentation(value.downcast_ref::<CFDictionary>(), &mut r) }.then_some(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::rect;
+
+    #[test]
+    fn a_display_is_full_with_one_window_or_with_several() {
+        let display = rect(0.0, 0.0, 1728.0, 1117.0);
+        assert!(fills(&[display], display));
+        // Beside a notch the window starts below the menu bar.
+        assert!(fills(&[rect(0.0, 33.0, 1728.0, 1084.0)], display));
+        // Brave, as macOS listed it.
+        let bars = [rect(0.0, 33.0, 1728.0, 40.0), rect(0.0, 73.0, 1728.0, 41.0), rect(0.0, 33.0, 1728.0, 117.0)];
+        assert!(!fills(&bars, display));
+        assert!(fills(&[&bars[..], &[rect(0.0, 114.0, 1728.0, 1003.0)]].concat(), display));
+        // Two apps side by side.
+        let two = [rect(0.0, 33.0, 859.0, 1084.0), rect(869.0, 33.0, 859.0, 1084.0)];
+        assert!(fills(&two, display));
+        assert!(!fills(&two[..1], display));
+        assert!(!fills(&[], display));
+        assert!(!fills(&[display], rect(1728.0, 0.0, 1920.0, 1080.0)));
+    }
 }
