@@ -291,6 +291,8 @@ export const zh: Words = {
   autoUpdate: '自动更新',
   autoUpdateNote: '在您不使用 Boncuk 时安装，不会询问。关闭后，新版本会在面板底部等候',
   paste: '粘贴',
+  permitShots: '屏幕截图',
+  permitShotsNote: '让您的截图也出现在剪贴板中',
   permitPaste: '直接粘贴',
   permitPasteNote: '按 Enter 即可放到您正在输入的地方。macOS 将此权限称为“辅助功能”',
   pictureOpen: '用 Boncuk 打开图片',

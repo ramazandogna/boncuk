@@ -291,6 +291,8 @@ export const es: Words = {
   autoUpdate: 'Actualizar automáticamente',
   autoUpdateNote: 'Se instala sin preguntar mientras no usas Boncuk. Si lo desactivas, la versión nueva espera al pie del panel',
   paste: 'Pegar',
+  permitShots: 'Capturas de pantalla',
+  permitShotsNote: 'Para que tus capturas también estén en el portapapeles',
   permitPaste: 'Pegar directamente',
   permitPasteNote: 'Intro pone lo elegido donde estabas escribiendo. macOS llama a este permiso Accesibilidad',
   pictureOpen: 'Abrir imágenes con Boncuk',

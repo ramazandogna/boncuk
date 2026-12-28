@@ -251,13 +251,11 @@ impl Stage {
     /// Follows the folder too, which the person can change at any time.
     #[cfg(target_os = "macos")]
     fn watch_screenshots(&self, on: bool) {
-        use boncuk_host::screenshots::{Screenshots, folder};
-        #[cfg(debug_assertions)]
-        let folder = || crate::trial::folder().map(|trial| trial.join("shots")).or_else(folder);
-        let wanted = on.then(folder).flatten();
+        use boncuk_host::screenshots::Screenshots;
+        let app = App::of(&self.handle);
+        let wanted = on.then(|| app.shots_folder()).flatten();
         let mut ears = self.screenshots.borrow_mut();
         if ears.as_ref().map(Screenshots::folder) != wanted.as_deref() {
-            let app = App::of(&self.handle);
             *ears = wanted.and_then(|folder| Screenshots::new(folder, move |path| app.keep_screenshot(path)));
         }
     }

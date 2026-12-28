@@ -92,6 +92,8 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         open_news,
         permit,
         permit_documents,
+        permit_shots,
+        end_permits,
         make_default,
         check_update,
         install_update,
@@ -554,6 +556,18 @@ fn restart(app: Shared) {
 #[tauri::command(async)]
 fn permit_documents(app: Shared) -> Answer {
     app.permit_documents()
+}
+
+#[tauri::command(async)]
+fn permit_shots(app: Shared) {
+    app.permit_shots();
+}
+
+/// The person has seen every permission. What is missing stays in the settings.
+#[tauri::command(async)]
+fn end_permits(app: Shared) {
+    app.remember("permitsSeen", true.into());
+    app.changed();
 }
 
 /// macOS may ask the person once more.

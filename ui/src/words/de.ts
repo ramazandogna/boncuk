@@ -291,6 +291,8 @@ export const de: Words = {
   autoUpdate: 'Automatisch aktualisieren',
   autoUpdateNote: 'Wird ohne Nachfrage installiert, während Sie Boncuk nicht benutzen. Sonst wartet eine neue Version unten im Fenster',
   paste: 'Einfügen',
+  permitShots: 'Bildschirmfotos',
+  permitShotsNote: 'Damit auch Ihre Bildschirmfotos in der Zwischenablage sind',
   permitPaste: 'Direkt einfügen',
   permitPasteNote: 'Enter setzt Ihre Auswahl dorthin, wo Sie gerade schreiben. macOS nennt das Bedienungshilfen',
   pictureOpen: 'Bilder mit Boncuk öffnen',

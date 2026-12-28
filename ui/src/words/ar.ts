@@ -291,6 +291,8 @@ export const ar: Words = {
   autoUpdate: 'التحديث تلقائيًا',
   autoUpdateNote: 'يُثبَّت دون سؤال حين لا تستخدم Boncuk. وإن أوقفته ينتظر الإصدار الجديد أسفل اللوحة',
   paste: 'لصق',
+  permitShots: 'لقطات الشاشة',
+  permitShotsNote: 'لتكون لقطات شاشتك في الحافظة أيضًا',
   permitPaste: 'اللصق مباشرة',
   permitPasteNote: 'يضع Enter ما اخترته حيث كنت تكتب. يسمّي macOS هذا الإذن تسهيلات الاستخدام',
   pictureOpen: 'فتح الصور في Boncuk',

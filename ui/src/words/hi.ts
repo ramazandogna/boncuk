@@ -291,6 +291,8 @@ export const hi: Words = {
   autoUpdate: 'अपने आप अपडेट करें',
   autoUpdateNote: 'जब आप Boncuk इस्तेमाल नहीं कर रहे, तब बिना पूछे लग जाता है। बंद करने पर नया संस्करण पैनल के नीचे इंतज़ार करता है',
   paste: 'पेस्ट करें',
+  permitShots: 'स्क्रीनशॉट',
+  permitShotsNote: 'ताकि आपके स्क्रीनशॉट भी क्लिपबोर्ड में रहें',
   permitPaste: 'सीधे पेस्ट करना',
   permitPasteNote: 'Enter आपकी चुनी चीज़ वहीं रखता है जहाँ आप लिख रहे थे। macOS इसे ऐक्सेसिबिलिटी कहता है',
   pictureOpen: 'चित्र Boncuk में खोलें',

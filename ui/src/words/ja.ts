@@ -291,6 +291,8 @@ export const ja: Words = {
   autoUpdate: '自動でアップデート',
   autoUpdateNote: 'Boncukを使っていない間に、確認なしで入ります。オフにすると、新しいバージョンはパネルの下で待ちます',
   paste: 'ペースト',
+  permitShots: 'スクリーンショット',
+  permitShotsNote: '撮ったスクリーンショットもクリップボードに入れるため',
   permitPaste: '直接ペースト',
   permitPasteNote: 'Enterで、選んだものが入力中の場所に入ります。macOSではアクセシビリティという許可です',
   pictureOpen: '画像をBoncukで開く',

@@ -53,7 +53,7 @@ export interface Settings {
   area: Area;
 }
 
-export type Permission = 'screen' | 'microphone' | 'camera' | 'documents' | 'notifications' | 'paste';
+export type Permission = 'screen' | 'microphone' | 'camera' | 'documents' | 'notifications' | 'paste' | 'shots';
 /** `denied` means that macOS will not ask again, and only System Settings can help. */
 export type Grant = 'granted' | 'unasked' | 'denied';
 
@@ -95,6 +95,8 @@ export interface Snapshot {
   opensPictures: boolean;
   coffee: boolean;
   permissions: Record<Permission, Grant>;
+  /** Some are missing, and the page with all of them was not shown yet. */
+  asksPermits: boolean;
   folders: Record<Kind, string>;
 }
 
