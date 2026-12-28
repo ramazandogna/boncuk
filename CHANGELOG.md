@@ -8,6 +8,13 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
+## 0.4.1 (28 December 2026)
+
+- Updates arrive sooner: Boncuk looks at every start and every four hours, not once a day
+- Repaired: a voice take that was not finished kept updates away for as long as it was there. It stays as it is, and the update installs
+- A window that was forgotten open holds an update back for a day at most, unless it is in front
+- A notification says when a new version has to wait, and when Boncuk was updated
+
 ## 0.4.0 (28 December 2026)
 
 - Repaired: with "Ask where to save" on, Boncuk could stop at "Preparing the recording" after a recording, and nothing could be clicked. No recording was lost by this. Windows for choosing a file no longer hold the app

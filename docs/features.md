@@ -136,7 +136,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Interface in twelve languages: Turkish, English, German, Spanish, French, Portuguese, Russian, Arabic (right to left), Hindi, Chinese, Japanese and Korean. Light and dark, usable with the keyboard and VoiceOver. **1.0**
 - Respects Reduce Motion and Reduce Transparency. **1.0**
 - Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
-- Looks for an update once a day and installs it by itself while nobody is using Boncuk: nothing is recorded or rendered, no voice take is open, and the panel, the player and the settings are closed. It cannot be turned off. A download must carry the project's signature. **1.0**
+- Looks for an update at every start and every four hours, and installs it by itself while nobody is using Boncuk: nothing is recorded, the queue is empty, and the panel, the player and the settings are closed. After a day only a window in front still holds it back. A notification says when a version waits and when Boncuk was updated. It cannot be turned off. A download must carry the project's signature. **1.0**
 - Announcements come from a file in this repository, once a day. A new one comes as a notification and waits under the panel until it is read or put away. It can be meant for one system, or only for versions below a certain one. They can be turned off. **1.0**
 - Counts its people without knowing them. The sums are public on the site. It cannot be turned off. Settings, About says what is sent and leads to the privacy page. Nothing is sent before the first start is done. **1.0**
 - The Boncuk name sits quietly in the player, the viewer and settings. It is never put on your recordings. **1.0**
