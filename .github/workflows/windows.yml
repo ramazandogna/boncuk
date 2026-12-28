@@ -4,6 +4,7 @@ name: Windows
 # the tests record a real screen, and then the installed app is started and looked at.
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
   push:
     branches: [main, windows]
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,7 +21,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       # Servers come without the media features that every ordinary Windows has.
       - run: if (!(Test-Path C:/Windows/System32/mfreadwrite.dll)) { Install-WindowsFeature Server-Media-Foundation }
@@ -33,10 +34,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with: { version: 10 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm }
       - uses: Swatinem/rust-cache@v2
       - run: if (!(Test-Path C:/Windows/System32/mfreadwrite.dll)) { Install-WindowsFeature Server-Media-Foundation }

@@ -26,10 +26,12 @@ Tell ("at rest: {0:n2} % of one core" -f $used)
 & $hand key ctrl alt b
 Start-Sleep 2; Look '2-shortcut'
 
-# Again, as somebody who has seen the first start, and with a recording.
+# Again, as somebody who has seen the first start, and with a recording. The two times keep
+# this machine from being counted as a person, and from updating itself in the middle.
 Stop-Process $app; Start-Sleep 2
 $data = New-Item -ItemType Directory -Force "$env:APPDATA/com.ramazandogna.boncuk"
-'{ "storySeen": true, "setupSeen": true, "askWhere": false, "countdown": 0, "useMicrophone": false, "language": "en" }' | Set-Content "$data/settings.json"
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+@{ storySeen = $true; setupSeen = $true; askWhere = $false; countdown = 0; useMicrophone = $false; language = 'en'; lastCheck = $now; lastCount = $now } | ConvertTo-Json | Set-Content "$data/settings.json"
 $app = Start-Process $exe -PassThru -RedirectStandardError "$out/errors.txt" -RedirectStandardOutput "$out/output.txt"
 Start-Sleep 6; Look '3-hanging'
 $before = Used; Start-Sleep 15; $used = ((Used) - $before) / 15 * 100

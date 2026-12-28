@@ -4,31 +4,40 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   pages:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with: { version: 10 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm ui:build
 
-  app:
-    # Captions need the macOS 26 SDK to compile.
-    runs-on: macos-26
+  mac:
+    name: mac (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Captions need the macOS 26 SDK to compile.
+        include:
+          - { chip: Apple silicon, runner: macos-26 }
+          - { chip: Intel, runner: macos-26-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       # The app embeds the pages, so there has to be something to embed.
       - run: mkdir -p ui/dist && echo '<!doctype html>' > ui/dist/index.html

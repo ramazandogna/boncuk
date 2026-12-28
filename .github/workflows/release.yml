@@ -1,0 +1,63 @@
+name: Release
+
+# `pnpm run release` starts this, and publishes what it made only when every job here is
+# green. It signs nothing: the key for updates never leaves the author's computer.
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-checks]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  # Builds the installer, installs it and records with it.
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tauri build --bundles app --target universal-apple-darwin
+      # An artifact forgets which files may be run, a tar does not.
+      - run: tar -czf Boncuk-mac.tar.gz -C target/universal-apple-darwin/release/bundle/macos Boncuk.app
+      - uses: actions/upload-artifact@v4
+        with: { name: Boncuk-mac, path: Boncuk-mac.tar.gz, if-no-files-found: error }
+
+  # The very app that will be published, used on both kinds of Mac.
+  try-mac:
+    name: try-mac (${{ matrix.chip }})
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: Apple silicon, runner: macos-26, arch: arm64 }
+          - { chip: Intel, runner: macos-26-intel, arch: x86_64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: Boncuk-mac }
+      - run: tar -xzf Boncuk-mac.tar.gz
+      - run: scripts/trial-release.sh Boncuk.app ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "trial-${{ matrix.arch }}", path: target/trial }
