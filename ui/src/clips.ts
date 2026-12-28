@@ -1,7 +1,7 @@
 import { call, on, thumbnail, type Clip, type Snapshot } from './api';
 import { command, escape, hint, sound } from './dom';
 import { icon, type Icon } from './icons';
-import { decimal, lower, speak, w, type Word } from './words';
+import { decimal, lower, onWindows, speak, w, type Word } from './words';
 
 /** The clipboard: a window of its own in the middle of the screen. The search field
  *  always has the keyboard, the arrows choose, and everything can be dragged out. */
@@ -22,7 +22,7 @@ let chosen = 0;
 
 const pictures = new Map<string, string>();
 /** macOS writes ş in a file name as two characters. People search for one. */
-const name = (path: string) => path.slice(path.lastIndexOf('/') + 1).normalize('NFC');
+const name = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), onWindows ? path.lastIndexOf('\\') : -1) + 1).normalize('NFC');
 const words = (clip: Clip) => clip.kind === 'text' ? clip.text : clip.kind === 'files' ? clip.paths.map(name).join(', ') : w('picture');
 const isPicture = (path: string) => /\.(png|jpe?g|heic|gif|tiff?|webp)$/i.test(path);
 const isLink = (text: string) => /^https?:\/\/\S+$/.test(text.trim());
@@ -76,7 +76,7 @@ function frame() {
     <header>${icon('search')}<input class="cq" type="text" role="combobox" aria-expanded="true" aria-controls="list" value="${escape(query)}" placeholder="${w('search')}" aria-label="${w('search')}" autocomplete="off" spellcheck="false">
       <div class="seg" role="group"></div></header>
     <div class="cm"></div>
-    <footer>${key('↑↓', 'clipsChoose')}${key('←→', 'clipsSort')}<i></i>${key('⌫', 'clipsRemove')}<span><kbd>␣</kbd>${lower(w('look'))}</span><span class="how"></span></footer></div>`;
+    <footer>${key('↑↓', 'clipsChoose')}${key('←→', 'clipsSort')}<i></i>${key('⌫', 'clipsRemove')}<span><kbd>␣</kbd>${lower(w('look'))}</span><div class="how"></div></footer></div>`;
 }
 
 /** What Enter does: it pastes, or only copies until macOS lets us press ⌘V. */

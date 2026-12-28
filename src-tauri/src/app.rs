@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use boncuk_core::audio::Polish;
 use boncuk_core::clips::{Clip, Clips, Copied, What};
-use boncuk_core::library::{free_path, move_file};
+use boncuk_core::library::{Media, free_path, move_file};
 use boncuk_core::news::{self, News};
 use boncuk_core::phase::{Action, Kind, Phase};
 use boncuk_core::settings::{Area, Language, Settings, write_atomically};
@@ -679,6 +679,8 @@ impl App {
                 stage.close_panel();
                 app.panel_closed();
             } else {
+                // One thing at a time, as the clipboard does with the panel.
+                stage.close_clips();
                 stage.open_panel();
                 app.panel_opened();
             }
@@ -1459,7 +1461,9 @@ impl App {
     fn player_size(&self, entry: &crate::library::Entry) -> (f64, f64) {
         // Beside the picture, and above and below it.
         // The question that is asked once has a row of its own.
-        let around = (36.0, if self.settings().default_asked { 160.0 } else { 228.0 });
+        let settings = self.settings();
+        let asked = if entry.media == Media::Picture { settings.pictures_asked } else { settings.default_asked };
+        let around = (36.0, if asked { 160.0 } else { 228.0 });
         let usual = (760.0, 560.0);
         let at = self.handle.cursor_position().ok();
         let display = at.and_then(|p| self.handle.monitor_from_point(p.x, p.y).ok().flatten());
