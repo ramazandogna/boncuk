@@ -8,6 +8,12 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
+## Next
+
+- Clipboard: pictures of the screen that you take with the keys of your Mac show up in it too. macOS saves them as files, by default on the desktop, and may ask once whether Boncuk may look there
+- Repaired on the Mac: the bead did not fade over a browser in full screen, or over two apps side by side
+- When macOS does not let Boncuk paste yet, Enter only copies. Now a small message under the bead says so every time, and a click on it leads to the permission
+
 ## 0.5.0 (28 December 2026)
 
 - Clipboard: Enter puts what you chose, text or picture, straight into the app where you were writing. On a Mac this needs one permission, called Accessibility; macOS asks at the first Enter, and until then your choice is copied as before
