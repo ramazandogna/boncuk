@@ -78,6 +78,7 @@ Status: `.github/workflows/windows.yml` runs it on GitHub's Windows machine. The
 6. **Nothing runs at rest.** No render loop, and no polling with two exceptions that people can turn off. Target: 0% CPU with the panel closed.
    - The breeze is one timer that fires after 50 to 180 seconds, with a wide tolerance. It draws for a moment and stops.
    - The clipboard history looks at the change count once a second, because macOS tells nobody when something is copied. It is off by default. Measured on the same Mac over 30 seconds: 0.0075% of one core.
+   - New pictures of the screen are told by macOS (FSEvents on one folder). Spotlight knows them too, but on this Mac it had not seen a new file after two minutes.
    - The gaze is not a timer. It reacts to pointer events, and costs nothing while the pointer rests.
 7. **The network is used for three things:** the update, the announcements file and one mark a day for counting (`src-tauri/src/count.rs`). The mark has the version, the system, the country and the days since the last one. The days let the site tell a new person and a new month without giving anyone a number. On the Mac the country comes from the time zone, because many people keep the region of another country.
    - Which app is in front comes from the system as well: `NSWorkspace` on the Mac, `SetWinEventHook` for the window in front on Windows. Nothing asks for it.
@@ -136,6 +137,31 @@ Run on 26 December 2026, the same way:
 | The same area of 1600 × 900 points at full, 1080p | 2560 × 1440, 1920 × 1080. A smaller area at 720p is 1280 × 720 |
 | Start with the bead put away | Records. The menu bar icon hangs the bead again and opens the panel |
 | At rest, panel open | 0.0 to 0.2% CPU |
+
+Run on 28 December 2026, for 0.5.0:
+
+| What | Mac | GitHub's Windows machine, with real keys and clicks |
+|---|---|---|
+| Arrows in the clipboard | Move the choice. Before, none reached the page | Move the choice |
+| Return pastes into the field of another app | Not tried: it needs the permission for Accessibility | The chosen text was in the field |
+| Another app comes to the front | Panel, clipboard and settings close | |
+| A click on another app | Not tried by hand | Panel and clipboard close |
+| The keys after closing | Back in the field of the other app, and they stay there | Back in the field |
+| Another app fills the display | The bead fades, and is itself again afterwards | The same |
+
+Run on 28 December 2026 on the Mac, after 0.5.0, with a development build:
+
+| What | Result |
+|---|---|
+| Brave in full screen, which has windows of its own for its bars | The bead is at 0.38, also when Boncuk starts there. 0.5.0 looked for one window that fills the display and stayed at 1 |
+| Two apps side by side | Only the arithmetic was tested, not a real display |
+| A file with the mark of a picture of the screen | First in the list after a quarter of a second. A picture without the mark, a video and a file in a folder inside are left alone |
+| A picture taken with the keys of macOS | Not tried |
+| Return with the permission | A long text was in the field of another app. A picture was not tried in an app that takes pictures |
+| The page with every permission | Opens once by itself when something is missing. The folder for pictures of the screen was allowed there; "Allow all" was not tried |
+| Return without the permission | Copied, and the message under the bead says so. It does not take the keys |
+
+**Update from GitHub**, 0.4.1 to 0.5.0, with copies of the released app: three of four starts updated in 4 to 5 seconds. The first one, about a minute after the release, found nothing in 51 seconds; its next start updated.
 
 **Update, from a server on the same Mac**, 0.1.0 to 0.1.1, with test builds:
 

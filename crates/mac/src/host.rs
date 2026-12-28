@@ -121,6 +121,7 @@ impl Host {
         if !self.open.replace(true) && !self.panel.isVisible() {
             self.panel.setAlphaValue(0.0);
         }
+        self.panel.accept_keys();
         self.panel.makeKeyAndOrderFront(None);
         self.panel.makeFirstResponder(Some(&self.web));
         self.panel.fade(1.0, FADE);
@@ -132,6 +133,7 @@ impl Host {
         if !self.open.replace(true) && !self.panel.isVisible() {
             self.panel.setAlphaValue(0.0);
         }
+        self.panel.refuse_keys();
         if self.panel.isKeyWindow() {
             self.panel.orderOut(None);
         }

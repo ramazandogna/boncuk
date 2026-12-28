@@ -47,6 +47,9 @@ pub struct Stage {
     pub picker: RefCell<Option<Rc<Picker>>>,
     /// The clipboard, a window of its own.
     clips: RefCell<Option<Host>>,
+    /// While the clipboard history is on. Windows copies its pictures by itself.
+    #[cfg(target_os = "macos")]
+    screenshots: RefCell<Option<boncuk_host::screenshots::Screenshots>>,
     desk: Cell<Desk>,
     place: Cell<(Place, BeadSize)>,
     /// The bead as an icon in the menu bar. It is always there.
@@ -155,7 +158,11 @@ impl Stage {
             }
             Seen::Outside => outside.went_elsewhere(false),
             Seen::Front => {
-                on_stage(&outside.handle, |stage| stage.make_room());
+                on_stage(&outside.handle, |stage| {
+                    stage.make_room();
+                    #[cfg(target_os = "macos")]
+                    stage.watch_screenshots(App::of(&stage.handle).settings().clipboard);
+                });
                 outside.went_elsewhere(true);
             }
         });
@@ -175,6 +182,8 @@ impl Stage {
             hint: RefCell::default(),
             picker: RefCell::default(),
             clips: RefCell::default(),
+            #[cfg(target_os = "macos")]
+            screenshots: RefCell::default(),
             desk: Cell::new(desk),
             place: Cell::new((settings.place, settings.bead_size)),
             icon,
@@ -187,6 +196,8 @@ impl Stage {
             width: Cell::new(PANEL),
         });
         stage.apply(settings);
+        // Something may fill the display already.
+        stage.make_room();
         STAGE.with_borrow_mut(|s| *s = Some(stage));
         Ok(())
     }
@@ -233,6 +244,20 @@ impl Stage {
             self.settle();
         }
         self.put_away(settings.tucked && !self.story.get());
+        #[cfg(target_os = "macos")]
+        self.watch_screenshots(settings.clipboard);
+    }
+
+    /// Follows the folder too, which the person can change at any time.
+    #[cfg(target_os = "macos")]
+    fn watch_screenshots(&self, on: bool) {
+        use boncuk_host::screenshots::Screenshots;
+        let app = App::of(&self.handle);
+        let wanted = on.then(|| app.shots_folder()).flatten();
+        let mut ears = self.screenshots.borrow_mut();
+        if ears.as_ref().map(Screenshots::folder) != wanted.as_deref() {
+            *ears = wanted.and_then(|folder| Screenshots::new(folder, move |path| app.keep_screenshot(path)));
+        }
     }
 
     fn put_away(&self, tucked: bool) {

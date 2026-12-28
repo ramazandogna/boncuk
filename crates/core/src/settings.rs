@@ -144,6 +144,8 @@ pub struct Settings {
     pub screen_asked: bool,
     /// macOS has shown its question about pressing ⌘V for the person.
     pub paste_asked: bool,
+    /// The same for the folder where macOS keeps pictures of the screen.
+    pub shots_asked: bool,
 
     /// Keeps what is copied. Off until the person wants it.
     pub clipboard: bool,
@@ -155,6 +157,8 @@ pub struct Settings {
     pub story_seen: bool,
     /// The page with the choices about updates and counting was shown.
     pub setup_seen: bool,
+    /// The page with every permission was shown. An older Boncuk asked for fewer.
+    pub permits_seen: bool,
 
     /// Switches of the panel, remembered between recordings.
     pub use_microphone: bool,
@@ -283,12 +287,14 @@ impl Default for Settings {
             documents_asked: false,
             screen_asked: false,
             paste_asked: false,
+            shots_asked: false,
             clipboard: false,
             clip_limit: 50,
             clipboard_shortcut: if cfg!(windows) { OLD_CLIPBOARD } else { "shift+super+KeyV" }.into(),
             clipboard_moved: true,
             story_seen: false,
             setup_seen: false,
+            permits_seen: false,
             use_microphone: true,
             use_mac_sound: false,
             use_camera: false,

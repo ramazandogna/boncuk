@@ -291,6 +291,8 @@ export const tr: Words = {
   autoUpdate: 'Otomatik güncelle',
   autoUpdateNote: 'Siz Boncuk’u kullanmazken kurulur, hiç sormaz. Kapatırsanız yeni sürüm panelin altında bekler',
   paste: 'Yapıştır',
+  permitShots: 'Ekran görüntüleri',
+  permitShotsNote: 'Aldığınız ekran görüntüleri de panoda dursun diye',
   permitPaste: 'Doğrudan yapıştırma',
   permitPasteNote: 'Enter, seçtiğinizi yazdığınız yere koyar. macOS bu izne Erişilebilirlik der',
   pictureOpen: 'Görselleri Boncuk’la aç',

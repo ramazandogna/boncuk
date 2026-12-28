@@ -240,15 +240,16 @@ const tonguePage = () => `<div class="story gl" data-glass><h2>${w('language')}<
   `<button data-a="tongue" data-v="${code}" lang="${code}" aria-pressed="${code === app.tongue}">${name}</button>`).join('')}</div>
   <div class="pr"><button class="pl d" data-a="story" data-v="${PERMITS}" ${keyed('Enter')}>${w('next')}</button></div>${dots(TONGUE)}</div>`;
 
-/** One button asks for everything, one question after the other. */
-function permitsPage() {
+/** One button asks for everything, one question after the other. People who had Boncuk
+ *  when it asked for fewer see this once, on its own. */
+function permitsPage(alone: boolean) {
   const again = askedScreen && app.permissions.screen !== 'granted', left = unasked(app).filter(name => !(name === 'screen' && askedScreen));
-  const next = (main: boolean, word: Word) => `<button class="pl${main ? ' d' : ''}" data-a="story" data-v="${SETUP}" ${main ? keyed('Enter') : ''}>${w(word)}</button>`;
+  const next = (main: boolean, word: Word) => `<button class="pl${main ? ' d' : ''}" data-a="permitted" ${main ? keyed('Enter') : ''}>${w(word)}</button>`;
   return `<div class="story gl" data-glass><h2>${w('permitTitle')}</h2><p>${w('permitText')}</p><div class="permits">${permits(app)}</div>${
     again ? `<p style="font-size:14px">${w('permitRestart')}</p>` : ''}<div class="pr">${
     left.length ? `${next(false, 'later')}<button class="pl d" data-a="permitAll" ${keyed('Enter')} ${askingAll ? 'disabled' : ''}>${w('permitAll')}</button>`
       : again ? `${next(false, 'later')}<button class="pl d" data-a="restart" ${keyed('Enter')}>${w('restart')}</button>`
-        : next(true, complete(app) ? 'next' : 'later')}</div>${dots(PERMITS)}</div>`;
+        : next(true, complete(app) ? alone ? 'done' : 'next' : 'later')}</div>${alone ? '' : dots(PERMITS)}</div>`;
 }
 
 /** What Boncuk does by itself. People who had it before see this once, on its own. */
@@ -266,7 +267,7 @@ const dots = (step: number) => `<div class="dt" aria-hidden="true">${Array.from(
 
 function storyPage(step: number) {
   if (step === TONGUE) return tonguePage();
-  if (step === PERMITS) return permitsPage();
+  if (step === PERMITS) return permitsPage(false);
   if (step === SETUP) return setupPage(false);
   const [title, text] = ([['introTitle', 'introText'], ['story2', 'story2Text'], ['story3', 'story3Text'], ['story4', 'story4Text']] as const)[step - INTRO];
   return `<div class="story gl" data-glass><h2>${w(title)}</h2><p>${w(text)}</p>${step !== INTRO ? '' : `<div class="three">${JOBS.map(([sign, name, what]) =>
@@ -278,6 +279,7 @@ function storyPage(step: number) {
 
 /** An older Boncuk did not count and did not update by itself, so its people are told. */
 const asksSetup = () => !app.settings.setupSeen && phase() === 'idle';
+const asksPermits = () => app.asksPermits && phase() === 'idle';
 
 // Drawing
 
@@ -304,8 +306,8 @@ function render() {
     return measure();
   }
   noHint();
-  const content = story !== null ? storyPage(story) : asksSetup() ? setupPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, render: () => card(renderPage(app, list), 'rn'), clipboard: clipboardPage }[tab]()}</div>`;
-  draw(page, content + (story === null && !asksSetup() ? (['idle', 'confirming'].includes(phase()) ? queueCard(app, tab === 'render') : '') + news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
+  const content = story !== null ? storyPage(story) : asksSetup() ? setupPage(true) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, render: () => card(renderPage(app, list), 'rn'), clipboard: clipboardPage }[tab]()}</div>`;
+  draw(page, content + (story === null && !asksSetup() && !asksPermits() ? (['idle', 'confirming'].includes(phase()) ? queueCard(app, tab === 'render') : '') + news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
   glide();
   measure();
@@ -589,9 +591,15 @@ const actions: Record<string, (value: string) => unknown> = {
       if (name === 'screen') askedScreen = true;
       await permit(name);
       await refresh();
+      // It is given in System Settings. The next question waits until the person is back.
+      if (name === 'paste' && app.permissions.paste !== 'granted') break;
     }
     askingAll = false;
     render();
+  },
+  async permitted() {
+    if (story !== null) actions.story(String(SETUP));
+    await call('end_permits');
   },
   async flipLogin() { sound('tik'); await call('set', { key: 'openAtLogin', value: !app.settings.openAtLogin }); },
   makeDefault: () => call('make_default', { pictures: false }).then(refresh),
@@ -673,7 +681,7 @@ export async function start() {
     follow();
   });
   // Back from System Settings: look again what is allowed now.
-  addEventListener('focus', () => { if (story === PERMITS || story === SETUP || asksSetup()) void refresh(); });
+  addEventListener('focus', () => { if (story === PERMITS || story === SETUP || asksSetup() || asksPermits()) void refresh(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   await refresh();
 }

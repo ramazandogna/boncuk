@@ -91,7 +91,7 @@ const pages: Record<Section, () => string> = {
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
     + choose('language', w('language'), [['system', w('languageSystem')], ...LANGUAGES])
     + toggle('openAtLogin', w('openAtLogin'))
-    + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}${onWindows ? '' : permits(app, 'paste')}`,
+    + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}`,
   beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
     + pick('place', w('place'), (onWindows ? [['left', w('shortLeft')], ['right', w('shortRight')]] : [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]]), app.notch || onWindows ? '' : w('noNotch'))
     + pick('beadSize', w('size'), [['small', w('sizeSmall')], ['normal', w('sizeNormal')], ['large', w('sizeLarge')]])
@@ -114,7 +114,7 @@ const pages: Record<Section, () => string> = {
   clipboard: () => toggle('clipboard', w('clipsKeep'), w('clipsText'))
     + pick('clipLimit', w('clipLimit'), [25, 50, 100, 200].map((n): Choice => [n, `${n}`]), w('clipLimitNote'))
     + line('clipboardShortcut', 'keysClipboard', keysName(app.settings.clipboardShortcut)) + warning()
-    + (onWindows ? '' : permits(app, 'paste'))
+    + permits(app, 'paste') + permits(app, 'shots')
     + `<div class="st"><span>${w('clipsClear')}<small>${w('clipsClearNote')}</small></span><button class="pl" data-a="clear">${w('throwAway')}</button></div>`,
   shortcuts: () => {
     const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4  ⌘5'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', `␣  ${onWindows ? 'F11' : '⌃⌘F'}  ⌘C`]];

@@ -290,6 +290,8 @@ export const en = {
   autoUpdate: 'Update automatically',
   autoUpdateNote: 'Installed while you are not using Boncuk, without asking. When off, a new version waits at the foot of the panel',
   paste: 'Paste',
+  permitShots: 'Screenshots',
+  permitShotsNote: 'So that the screenshots you take are in the clipboard too',
   permitPaste: 'Pasting directly',
   permitPasteNote: 'Enter puts your choice where you were writing. macOS calls this permission Accessibility',
   pictureOpen: 'Open pictures with Boncuk',

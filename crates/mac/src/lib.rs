@@ -15,6 +15,7 @@ pub mod picker;
 pub mod picture;
 pub mod playback;
 pub mod render;
+pub mod screenshots;
 pub mod shrink;
 pub mod system;
 pub mod view;

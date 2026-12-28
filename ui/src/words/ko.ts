@@ -291,6 +291,8 @@ export const ko: Words = {
   autoUpdate: '자동으로 업데이트',
   autoUpdateNote: 'Boncuk을 쓰지 않을 때 묻지 않고 설치합니다. 끄면 새 버전이 패널 아래에서 기다립니다',
   paste: '붙여넣기',
+  permitShots: '스크린샷',
+  permitShotsNote: '찍은 스크린샷도 클립보드에 담기 위해',
   permitPaste: '바로 붙여넣기',
   permitPasteNote: 'Enter를 누르면 고른 것이 쓰던 곳에 들어갑니다. macOS에서는 손쉬운 사용이라고 합니다',
   pictureOpen: 'Boncuk으로 그림 열기',

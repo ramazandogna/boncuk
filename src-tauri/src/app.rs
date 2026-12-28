@@ -161,6 +161,8 @@ pub struct Snapshot {
     /// There is a page where people can buy a coffee.
     coffee: bool,
     permissions: Permissions,
+    /// Some permission is missing, and the page with all of them was not shown yet.
+    asks_permits: bool,
     folders: Folders,
 }
 
@@ -172,6 +174,15 @@ struct Permissions {
     documents: Grant,
     notifications: Grant,
     paste: Grant,
+    shots: Grant,
+}
+
+impl Permissions {
+    fn complete(&self) -> bool {
+        [self.screen, self.microphone, self.camera, self.documents, self.notifications, self.paste, self.shots]
+            .iter()
+            .all(|grant| *grant == Grant::Granted)
+    }
 }
 
 #[derive(Serialize)]
@@ -329,6 +340,14 @@ impl App {
         crate::trial::start(&app);
         if !settings.story_seen || app.asks_setup() {
             app.toggle_panel();
+        } else {
+            // Looking at the permissions can wait for macOS.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                if app.asks_permits(&app.permissions()) {
+                    app.toggle_panel();
+                }
+            });
         }
         Ok(())
     }
@@ -413,6 +432,70 @@ impl App {
         } else {
             Grant::Denied
         }
+    }
+
+    fn permissions(&self) -> Permissions {
+        let paste = match Permission::Paste.state() {
+            // macOS shows its question once.
+            Grant::Unasked if self.settings().paste_asked => Grant::Denied,
+            state => state,
+        };
+        Permissions {
+            screen: Permission::Screen.state(),
+            microphone: Permission::Microphone.state(),
+            camera: Permission::Camera.state(),
+            documents: self.documents_state(),
+            notifications: Permission::Notifications.state(),
+            paste,
+            shots: self.shots_state(),
+        }
+    }
+
+    fn asks_permits(&self, permissions: &Permissions) -> bool {
+        cfg!(target_os = "macos") && !self.settings().permits_seen && !permissions.complete()
+    }
+
+    /// Where macOS keeps the pictures of the screen.
+    #[cfg(target_os = "macos")]
+    pub fn shots_folder(&self) -> Option<PathBuf> {
+        #[cfg(debug_assertions)]
+        if let Some(trial) = crate::trial::folder() {
+            return Some(trial.join("shots"));
+        }
+        boncuk_host::screenshots::folder()
+    }
+
+    /// Windows copies its pictures of the screen by itself.
+    #[cfg(windows)]
+    pub fn shots_folder(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn shots_state(&self) -> Grant {
+        match self.shots_folder() {
+            None => Grant::Granted,
+            Some(_) if !self.settings().shots_asked => Grant::Unasked,
+            Some(folder) if std::fs::read_dir(&folder).is_ok() => Grant::Granted,
+            Some(_) => Grant::Denied,
+        }
+    }
+
+    /// The folder with the pictures of the screen, from the page with the permissions.
+    pub fn permit_shots(self: &Arc<Self>) {
+        self.step_aside(true);
+        if self.shots_state() == Grant::Denied {
+            return system::open_folder_settings();
+        }
+        self.asking.store(true, Ordering::Relaxed);
+        // macOS asks at the first look, and this waits for the answer.
+        let granted = self.shots_folder().is_none_or(|folder| std::fs::read_dir(folder).is_ok());
+        self.asking.store(false, Ordering::Relaxed);
+        *self.answered.lock().unwrap() = Some(Instant::now());
+        if granted {
+            self.step_aside(false);
+        }
+        self.remember("shotsAsked", true.into());
+        self.changed();
     }
 
     /// The Documents folder, from the page with the permissions.
@@ -523,9 +606,9 @@ impl App {
 
     pub fn snapshot(&self) -> Snapshot {
         let (desk, hint) = ask_stage(&self.handle, |s| (s.desk(), s.hint())).unzip();
-        let documents = self.documents_state();
         // These look at the settings or wait for macOS, so they come before the lock.
-        let (news, notifications) = (self.unread(), Permission::Notifications.state());
+        let (news, permissions) = (self.unread(), self.permissions());
+        let asks_permits = self.asks_permits(&permissions);
         let home = self.documents.parent().unwrap_or(&self.documents);
         let short = |kind| {
             let folder = self.folder(kind);
@@ -557,14 +640,8 @@ impl App {
             opens_pictures: system::opens_here(true),
             news,
             coffee: crate::commands::COFFEE.is_some(),
-            permissions: Permissions {
-                screen: Permission::Screen.state(),
-                microphone: Permission::Microphone.state(),
-                camera: Permission::Camera.state(),
-                documents,
-                notifications,
-                paste: Permission::Paste.state(),
-            },
+            asks_permits,
+            permissions,
             folders,
         }
     }
@@ -1608,6 +1685,23 @@ impl App {
         });
     }
 
+    /// macOS saves a picture of the screen as a file and copies nothing. It joins the history,
+    /// and what was copied last stays on the clipboard.
+    #[cfg(target_os = "macos")]
+    pub fn keep_screenshot(self: &Arc<Self>, path: &Path) {
+        let limit = self.settings().clip_limit as usize;
+        let read = boncuk_host::screenshots::read(path);
+        // Reading it was the question, when nobody had asked before.
+        if !self.settings().shots_asked {
+            self.remember("shotsAsked", true.into());
+        }
+        let kept = read.and_then(|copied| self.clips().add(copied, limit).map_err(|e| e.to_string()));
+        match kept {
+            Ok(_) => drop(self.handle.emit("clips", ())),
+            Err(e) => eprintln!("the picture of the screen could not be kept: {e}"),
+        }
+    }
+
     pub fn list_clips(&self) -> ClipList {
         let clips = self.clips();
         let line = |clip: &Clip| ClipLine {
@@ -1623,7 +1717,8 @@ impl App {
     }
 
     /// Puts it where the person was writing: copies it again, makes way, and pastes. Without
-    /// the permission for that it stays copied, and macOS is asked once.
+    /// the permission for that it stays copied. macOS is asked once, and afterwards the bead
+    /// says it every time.
     pub fn use_clip(self: &Arc<Self>, id: u64) -> Result<(), String> {
         {
             let mut clips = self.clips();
@@ -1643,6 +1738,8 @@ impl App {
             if !pastes {
                 if !app.settings().paste_asked {
                     app.permit(Permission::Paste);
+                } else {
+                    app.show_hint(Hint { id: 0, name: "onlyCopied", copied: true }, false);
                 }
                 return;
             }

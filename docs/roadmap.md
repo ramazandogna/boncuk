@@ -66,10 +66,14 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [ ] Announcements as notifications (written; macOS had them refused on the Mac where it was tried)
 - [x] Counting, with the server part in PHP 8.3, 30 at once
 - [x] Updates by itself while nobody uses Boncuk
-- [x] Updates (from a server on the same Mac, not from GitHub yet)
+- [x] Updates (from a server on the same Mac, and from GitHub)
 - [ ] Boncuk as the player that opens sound and video (written; it changes the Mac's settings, so it was not tried)
 - [x] One app for Apple silicon and Intel (the Intel half recorded a whole screen through Rosetta; no real Intel Mac was tried)
 - [x] The first start asks for the language
+- [x] Close with a click elsewhere, step back from a full display, a switch for updates
+- [ ] Pictures of the screen in the clipboard (works on the Mac with a marked file; the step for Windows has not run yet)
+- [x] Pasting with Return
+- [ ] Every permission at the first start (the page was tried on the Mac, "Allow all" was not)
 - [ ] A certificate from Apple, so that macOS does not stop the first start
 - [ ] Homebrew
 
