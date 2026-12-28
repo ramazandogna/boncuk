@@ -8,7 +8,7 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
-## Next
+## 0.5.1 (29 December 2026)
 
 - Clipboard: pictures of the screen that you take with the keys of your Mac show up in it too. macOS saves them as files, by default on the desktop, and may ask once whether Boncuk may look there
 - Repaired on the Mac: the bead did not fade over a browser in full screen, or over two apps side by side
