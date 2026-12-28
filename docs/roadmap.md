@@ -43,6 +43,8 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 - [x] Video with checked quality, sound, pictures
 - [x] Render tab: size, resolution, codec, frames, sound (files were dropped by the trial driver, not yet by hand from Finder)
 
+- [x] Queue for recordings and renders: stop, take out, drag, go on after a restart (tried on the Mac; on Windows it is written, and only its tests run)
+
 ## 7. Feel, keys and clipboard
 A box is ticked where the running app was driven and looked at. The rest has unit tests, and its pages were tried in a headless browser.
 - [ ] Gaze, hover, breeze, three sizes, menu bar icon
@@ -53,7 +55,7 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [x] Ten seconds back, go on, stop with the mouse while speaking
 - [ ] Keys that can be changed
 - [x] Clipboard with text, pictures and files
-- [ ] Asking where to save, choosing folders (the default folder works)
+- [ ] Choosing another place and other folders (the window opens and holds nothing up; a choice was not made by hand)
 - [ ] Panel behind the questions of macOS
 - [ ] Menu of the right button (it opens; its choices were not tried by hand)
 

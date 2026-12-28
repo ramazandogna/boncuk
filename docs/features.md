@@ -68,10 +68,10 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 ## Library
 
 - Recordings go to `Documents/Boncuk/Voice` and `Documents/Boncuk/Screen Records`. Both folders can be changed. **1.0**
-- After a recording Boncuk asks where to put it. The file is already safe, so cancelling loses nothing. The question can be turned off. **1.0**
+- A finished recording offers a button for choosing another place. Nothing opens by itself, and the file is already safe in its folder. The offer can be turned off. **1.0**
 - Only Boncuk's own folders are cleaned up after a while. A recording that was put somewhere else stays. **1.0**
 - Recordings, newest first. A file deleted in Finder disappears from the list. **1.0**
-- A finished recording is copied, ready to paste. Copying something else replaces it, as always on a Mac. **1.0**
+- A finished recording is copied, ready to paste, unless something else was copied since it ended. **1.0**
 - One click in the library shows a recording in its folder. The player copies it again. **1.0**
 - Keep for: always, 2, 5, 8, 12, 16 or 24 hours, 2 days, 1 week (default). After that it goes to the Trash, never straight to deletion. **1.0**
 - Drop any supported file on the bead to open it. **1.0**
@@ -83,7 +83,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - What a password manager marks as secret is not kept. Everything stays on this Mac, as plain files in the app's folder. **1.0**
 - Search by typing. Arrows choose, Return copies and closes, ⌥1 to ⌥9 copy directly, Space opens a picture, Delete removes. **1.0**
 - Keeps 25, 50, 100 or 200. Older ones are deleted, not moved to the Trash. **1.0**
-- It has a window of its own. ⌃⌥V, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. The tab in the panel only explains it. **1.0**
+- It has a window of its own. ⌘⇧V on a Mac and Ctrl+Alt+V on Windows, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. The tab in the panel only explains it. **1.0**
 - The list is on the left and the chosen clip in full on the right. Left and right switch between all, text, pictures and files. **1.0**
 - Everything can be dragged out: text into a text field, pictures and files into a folder or an editor. The window makes way while something is dragged. **1.0**
 
@@ -114,8 +114,17 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Two ways to say how small: a quality (high, balanced, small) or a size that the copy stays below (100, 50, 25 or 10 MB). **1.0**
 - Resolution, H.265 or H.264, frames and sound can be chosen by hand. On automatic, a small size lowers the frames and the resolution only as far as it has to. **1.0**
 - Shows the expected size before anything is written, in red when it is larger than the file. A size that cannot be reached is refused at once. **1.0**
-- Goes on with the panel closed, waits while something is recorded, and leaves nothing behind when it is cancelled. **1.0**
+- Starting puts the copy into the queue, and the page is free for the next file. **1.0**
 - The original file is never changed. **1.0**
+
+## Queue
+
+- A recording joins it the moment it ends, a render when it is asked for. The first one in is the first one out. **1.0**
+- Every job can be stopped and started again, taken out, or moved to another place by dragging or with the arrow keys. A job that was stopped starts from its beginning. **1.0**
+- Work goes on with the panel closed, waits while something is recorded, and leaves nothing behind when it is stopped. **1.0**
+- A recording that is taken out before it was prepared goes to the Trash. **1.0**
+- A small message under the bead says that a recording is in the queue, that it is ready, or that it did not work. It does not take the keys from the app in front. **1.0**
+- What was left when Boncuk ended is taken up at the next start, in the same order. Quitting waits up to ten seconds for recordings. **1.0**
 
 ## Everywhere
 

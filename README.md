@@ -39,6 +39,7 @@ You can also [build it yourself](CONTRIBUTING.md#build-and-run).
 | **Voice** | Say one part again, record over, cut, undo. The original take is never changed. Noise removal, level for YouTube or narration. |
 | **Camera and picture** | Four camera shapes, nine positions, grid and magnet, switched while recording. |
 | **Render** | Drop a video or a sound, say how small it should be, or choose resolution, H.265 or H.264, frames and sound. |
+| **Queue** | Recordings and renders are prepared one after the other while you go on. Stop one, take it out, or drag it to the front. |
 | **Shrink** | Smaller copies, compared with the original before they are saved. |
 | **Clipboard** | Text, pictures and files that you copied, one key away in any app. |
 | **Player** | Speed, number keys to jump, full screen, captions made on the Mac (macOS 26). |
@@ -59,7 +60,7 @@ The exact behaviour of each one is in [docs/features.md](docs/features.md).
 
 | Keys | Action |
 |---|---|
-| ⌃⌥B · ⌃⌥R · ⌃⌥V | Open Boncuk · start or stop · clipboard, from any app |
+| ⌃⌥B · ⌃⌥R · ⌘⇧V | Open Boncuk · start or stop · clipboard, from any app |
 | ⌘1 … ⌘5 | Screen, voice, library, render, clipboard |
 | ⌘R · ⌘P · ⌘J | Start or stop · pause · ten seconds back |
 | ⌘M ⌘S ⌘K ⌘G | Microphone, computer sound, camera, picture |
