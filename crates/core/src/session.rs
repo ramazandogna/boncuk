@@ -22,6 +22,8 @@ pub const PICTURE: &str = if cfg!(windows) { "picture.mp4" } else { "picture.mov
 const NOTE: &str = "session.json";
 /// A sound this far from its place starts a new file at the right place.
 const DRIFT: f64 = 0.03;
+/// The part of the work that goes into the sound. The picture is only copied.
+const SOUND: f64 = 0.8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +133,9 @@ fn save_note(folder: &Path, note: &Note) -> std::io::Result<()> {
     write_atomically(&folder.join(NOTE), &serde_json::to_vec(note)?)
 }
 
+/// How much is done, from 0 to 1. The answer `false` stops the work.
+pub type Progress<'a> = dyn Fn(f64) -> bool + Sync + 'a;
+
 /// Makes the finished file. The folder is only read, apart from scratch files.
 /// `length_of` tells the seconds of a file, and `join` puts picture and sound into one.
 pub fn finish(
@@ -138,7 +143,8 @@ pub fn finish(
     polish: Polish,
     out: &Path,
     length_of: impl Fn(&Path) -> Result<f64>,
-    join: impl Fn(Option<&Path>, Option<&Path>, &Path) -> Result<()>,
+    join: impl Fn(Option<&Path>, Option<&Path>, &Path, &Progress) -> Result<()>,
+    progress: &Progress,
 ) -> Result<()> {
     let picture = folder.join(PICTURE);
     let length = length_of(&picture)?;
@@ -154,11 +160,12 @@ pub fn finish(
     let mix = (!voice.is_empty() || !mac.is_empty()).then(|| folder.join("mix.wav"));
     if let Some(mix) = &mix {
         let _ = fs::remove_file(mix);
-        render(&voice, &mac, length, polish, mix).map_err(|e| e.to_string())?;
+        render(&voice, &mac, length, polish, mix, &|done| progress(done * SOUND)).map_err(|e| e.to_string())?;
     }
     let draft = folder.join("finished.mp4");
     let _ = fs::remove_file(&draft);
-    join(Some(&picture), mix.as_deref(), &draft)?;
+    let before = if mix.is_some() { SOUND } else { 0.0 };
+    join(Some(&picture), mix.as_deref(), &draft, &|done| progress(before + done * (1.0 - before)))?;
     let made = length_of(&draft)?;
     if (made - length as f64 / 1e6).abs() > 0.5 {
         return Err(format!("the finished file is {:.1} s instead of {:.1} s", made, length as f64 / 1e6));

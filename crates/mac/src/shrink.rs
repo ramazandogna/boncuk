@@ -39,8 +39,7 @@ const QUALITIES: [f64; 7] = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 /// A copy must be at least this much smaller to be worth a second file.
 const WORTH_IT: f64 = 0.9;
 const SAMPLES: usize = 3;
-/// What a writer that was told to stop answers.
-pub const STOPPED: &str = "stopped";
+pub use boncuk_core::queue::STOPPED;
 
 fn target(level: Level) -> f64 {
     match level {

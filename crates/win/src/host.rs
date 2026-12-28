@@ -76,6 +76,16 @@ impl Host {
         self.take_keys();
     }
 
+    /// Shows the page without taking the keys, and gives them back when it had them.
+    pub fn open_quietly(&self) {
+        self.open.set(true);
+        self.show();
+        let before = self.before.take();
+        if unsafe { GetForegroundWindow() } == self.window && !before.is_invalid() {
+            let _ = unsafe { SetForegroundWindow(before) };
+        }
+    }
+
     pub fn close(&self) {
         if !self.open.replace(false) {
             return;

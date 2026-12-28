@@ -8,6 +8,29 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
+## 0.3.0 (27 December 2026)
+
+- First start: every permission on one page, with one button for all of them. Then opening sound and video with Boncuk, and starting with the computer, which is on unless you turn it off
+- Updates install by themselves while nobody is using Boncuk. The switch for looking for updates is gone
+- News comes as a notification, and waits under the panel until you have read it
+- Boncuk is counted once a day, without your name: version, system and country. [Everyone sees the sums](https://boncuk.ramazandogna.com/stats/), and Settings, About leads to the [privacy page](https://boncuk.ramazandogna.com/privacy/)
+- Windows: videos keep their full length. A still screen made them too short, or the recording could not be finished
+
+## 0.2.0 (27 December 2026)
+
+Boncuk for Windows 10 and 11, 64-bit, with the same bead, panel, player and files as on the Mac.
+
+- Player: full screen works. A double click on the right or left jumps ten seconds, every further click ten more; a click plays or pauses. Volume, and the time under the pointer. The window opens as large as the video
+- Settings, News: every announcement stays there to read, also without a network
+- Settings, About: the way to the website, to these notes and to the page for reporting a problem
+
+**Known limits on Windows**
+- The installer is not signed yet, so Windows may stop the first start. Choose More info, then Run anyway
+- There are no captions
+- With the camera or a picture on, what covers a recorded window is recorded too
+- The sound of the computer includes the small sounds of Boncuk, unless they are turned off
+- The panes are solid instead of glass
+
 ## 0.1.0 (26 December 2026)
 
 The first public version, for trying out and telling us what is wrong. For macOS 14 or later, on Apple silicon and Intel.
@@ -32,4 +55,4 @@ The first public version, for trying out and telling us what is wrong. For macOS
 **Known limits**
 - The app is not registered with Apple yet, so macOS stops the first start. Allow it once in System Settings, Privacy & Security, Open Anyway
 - Tried on one Mac with M2 Pro and macOS 27. The Intel half was only started there through Rosetta, never on a real Intel Mac
-- There is no Windows version
+- It is for the Mac only

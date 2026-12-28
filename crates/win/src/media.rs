@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use boncuk_core::audio::{self, Clip, Polish};
+use boncuk_core::queue::STOPPED;
+use boncuk_core::session::Progress;
 use boncuk_core::settings::{Loudness, Noise};
 use boncuk_core::wav::{Format, Reader, Writer};
 use windows::Win32::Media::MediaFoundation::*;
@@ -358,7 +360,12 @@ pub(crate) fn lines(sample: &IMFSample, width: usize, rows: usize, mut each: imp
 }
 
 /// Copies the picture as it is and encodes the sound beside it.
-pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()> {
+/// `progress` runs from 0 to 1 and answers `false` to stop.
+pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path, progress: &Progress) -> Result<()> {
+    let tell = |done: f64| if progress(done.clamp(0.0, 1.0)) { Ok(()) } else { Err(STOPPED.to_string()) };
+    let main = picture.or(mix).ok_or("nothing to join")?;
+    let seconds = describe(main)?.seconds.max(0.001);
+    let alone = picture.is_none();
     let output = Output::create(out, None, false)?;
     let picture = match picture {
         Some(path) => {
@@ -378,8 +385,10 @@ pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()
     output.start()?;
     let output = &output;
     std::thread::scope(|threads| {
-        let picture = picture.map(|(movie, track)| threads.spawn(move || copy_track(&movie, output, track, |_| Ok(()))));
-        let mix = mix.map(|(path, track)| threads.spawn(move || output.feed_sound(track, path, |_| Ok(()))));
+        let picture = picture.map(|(movie, track)| threads.spawn(move || copy_track(&movie, output, track, |at| tell(at / seconds))));
+        let mix = mix.map(|(path, track)| {
+            threads.spawn(move || output.feed_sound(track, path, |at| if alone { tell(at / seconds) } else { Ok(()) }))
+        });
         for thread in [picture, mix].into_iter().flatten() {
             thread.join().map_err(|_| "writing failed")??;
         }
@@ -492,7 +501,7 @@ impl Unpacked {
         let whole = Clip { file: raw.0.clone(), start: 0, length, at: 0 };
         let made = Self(folder.join(name("even")));
         let plain = Polish { noise: Noise::Off, loudness: Loudness::Untouched, soften_plosives: false };
-        audio::render(&[], &[whole], length, plain, &made.0).map_err(|e| e.to_string())?;
+        audio::render(&[], &[whole], length, plain, &made.0, &|_| true).map_err(|e| e.to_string())?;
         Ok(made)
     }
 

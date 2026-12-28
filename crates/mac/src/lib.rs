@@ -8,6 +8,7 @@ pub mod drag;
 pub mod host;
 pub mod media;
 pub mod menu;
+mod notes;
 pub mod overlay;
 pub mod picker;
 pub mod picture;

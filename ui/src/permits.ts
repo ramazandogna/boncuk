@@ -7,6 +7,7 @@ const ROWS: [Permission, Icon, Word, Word][] = [
   ['microphone', 'microphone', 'microphone', 'permitMicrophoneNote'],
   ['camera', 'camera', 'camera', 'permitCameraNote'],
   ['documents', 'file', 'documents', 'permitDocumentsNote'],
+  ['notifications', 'news', 'notifications', 'permitNotificationsNote'],
 ];
 
 const control = (name: Permission, grant: Grant) => grant === 'granted'
@@ -15,11 +16,12 @@ const control = (name: Permission, grant: Grant) => grant === 'granted'
 
 export const permit = (name: string) => name === 'documents' ? call('permit_documents') : call('permit', { name });
 
-/** What a recording needs. The rest is asked for when it is used. */
-const FIRST = ROWS.slice(0, 2);
-
-/** The same rows in the story, which asks for little, and in the settings. */
-export const permits = (app: Snapshot, first = false) => (first ? FIRST : ROWS).map(([name, sign, word, note]) =>
+/** The rows in the first start and in the settings, or only some of them. */
+export const permits = (app: Snapshot, only?: Permission) => ROWS.filter(([name]) => !only || name === only).map(([name, sign, word, note]) =>
   `<div class="st permit"><span class="ic">${icon(sign)}</span><span>${w(word)}<small>${w(note)}</small></span>${control(name, app.permissions[name])}</div>`).join('');
 
-export const complete = (app: Snapshot) => FIRST.every(([name]) => app.permissions[name] === 'granted');
+export const complete = (app: Snapshot) => ROWS.every(([name]) => app.permissions[name] === 'granted');
+
+/** What macOS can still be asked for. The screen comes last: its question leads to System
+ *  Settings, and it works only after Boncuk was opened again. */
+export const unasked = (app: Snapshot) => (['microphone', 'camera', 'documents', 'notifications', 'screen'] as const).filter(name => app.permissions[name] === 'unasked');

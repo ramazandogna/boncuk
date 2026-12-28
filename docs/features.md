@@ -25,8 +25,8 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 - The first page asks for the language. The Mac's own is already chosen, or English when Boncuk does not speak it. **1.0**
 - One page says what Boncuk is: it records the screen, records the voice and remembers what you copy. Two more show how, and then the bead gets its place. **1.0**
-- Only the two permissions that every recording needs are asked for at the start: screen and microphone. Each has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
-- The camera and the Documents folder are asked for the first time they are used. **1.0**
+- The second page has every permission: screen, microphone, camera, the Documents folder and notifications. One button asks for all of them, one after the other, the screen last because it needs a restart; the first start goes on where it was. Each also has its own button and shows whether it was given. People who skip it are asked when they need one. While macOS asks, the panel goes behind its windows. **1.0**
+- The third page has opening sound and video, and starting with the computer, which is on from the start. People who come from an older version see this page once. **1.0**
 
 ## Screen recording
 
@@ -90,9 +90,10 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 ## Player and picture viewer
 
 - Opens mp4, mov, m4a, mp3, wav and the picture formats macOS reads. mkv and webm are not supported. **1.0**
-- Double-click or ⌃⌘F for full screen, Esc to leave. Controls fade while playing. The video is never cropped. **1.0**
+- A click plays or pauses. A double click in the middle, F or ⌃⌘F fills the screen, Esc leaves. A double click on the left or right third jumps ten seconds, and every further click ten more. Controls fade while playing. The video is never cropped. **1.0**
+- The window opens as large as the video, as far as the display has room, and starts playing. **1.0**
 - Speed from 0.5× to 2× with natural pitch. **1.0**
-- Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. **1.0**
+- Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. J and L jump ten seconds, K plays, M mutes. **1.0**
 - Remembers where you stopped. **1.0**
 - Offers once to open every sound and video from now on. Never does it unasked. Finder can take it back. **1.0**
 - Captions made on the device in Turkish, English and Japanese. Needs macOS 26; on older versions the button is not shown. **1.0**
@@ -126,10 +127,11 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Interface in twelve languages: Turkish, English, German, Spanish, French, Portuguese, Russian, Arabic (right to left), Hindi, Chinese, Japanese and Korean. Light and dark, usable with the keyboard and VoiceOver. **1.0**
 - Respects Reduce Motion and Reduce Transparency. **1.0**
 - Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
-- Looks for an update once a day and says when there is one. Downloads and installs it only when asked, and never while recording. A download must carry the project's signature. The check can be turned off. **1.0**
-- Announcements come from a file in this repository, once a day, and can be turned off. **1.0**
+- Looks for an update once a day and installs it by itself while nobody is using Boncuk: nothing is recorded or rendered, no voice take is open, and the panel, the player and the settings are closed. It cannot be turned off. A download must carry the project's signature. **1.0**
+- Announcements come from a file in this repository, once a day. A new one comes as a notification and waits under the panel until it is read or put away. It can be meant for one system, or only for versions below a certain one. They can be turned off. **1.0**
+- Counts its people without knowing them. The sums are public on the site. It cannot be turned off. Settings, About says what is sent and leads to the privacy page. Nothing is sent before the first start is done. **1.0**
 - The Boncuk name sits quietly in the player, the viewer and settings. It is never put on your recordings. **1.0**
 
 ## Not planned
 
-Timeline editing, effects, cloud storage, accounts, analytics.
+Timeline editing, effects, cloud storage, accounts, anything that follows a person.

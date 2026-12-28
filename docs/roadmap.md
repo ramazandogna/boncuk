@@ -35,7 +35,8 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 ## 5. Library and player
 - [x] Library, retention, clipboard
 - [x] Player with speed and keys; picture viewer
-- [ ] Full screen
+- [x] Full screen on the Mac: our own, because the one of macOS did not work for a window without a title bar. Tried in the real app with a video and a picture, there and back, and with another app in front. Clicks were sent by a script
+- [ ] Full screen and the clicks of the player on Windows (written, not tried)
 - [x] Captions (tried with synthetic Turkish, English and Japanese speech)
 
 ## 6. Shrink
@@ -46,7 +47,7 @@ Each step ends with something that works on a real Mac. A box is ticked only aft
 A box is ticked where the running app was driven and looked at. The rest has unit tests, and its pages were tried in a headless browser.
 - [ ] Gaze, hover, breeze, three sizes, menu bar icon
 - [ ] A click somewhere else closes the panel and the settings
-- [ ] Permissions during setup
+- [ ] Permissions during setup (the pages show, and what was given is seen; the button that asks for all was not pressed on a Mac that knows none of them)
 - [ ] One picker for display, window and area, with several displays
 - [ ] Countdown on the bead
 - [x] Ten seconds back, go on, stop with the mouse while speaking
@@ -59,15 +60,18 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 ## 8. Release
 - [x] Twelve languages (every page was looked at for labels that do not fit; no native speaker has read them)
 - [ ] VoiceOver, Reduce Motion (written, not tried)
-- [ ] Announcements (written, not tried against the published file)
+- [x] Announcements in the panel (from a server on the same Mac)
+- [ ] Announcements as notifications (written; macOS had them refused on the Mac where it was tried)
+- [x] Counting, with the server part in PHP 8.3, 30 at once
+- [x] Updates by itself while nobody uses Boncuk
 - [x] Updates (from a server on the same Mac, not from GitHub yet)
 - [ ] Boncuk as the player that opens sound and video (written; it changes the Mac's settings, so it was not tried)
-- [x] One app for Apple silicon and Intel (the Intel half was only started through Rosetta)
+- [x] One app for Apple silicon and Intel (the Intel half recorded a whole screen through Rosetta; no real Intel Mac was tried)
 - [x] The first start asks for the language
 - [ ] A certificate from Apple, so that macOS does not stop the first start
 - [ ] Homebrew
 
 ## After 1.0
-- [ ] Windows (written in `crates/win` and compiled; not run on a Windows yet). Captions are missing there
+- [ ] Windows (records, finishes and survives a cut-off on GitHub's Windows machine; no real PC was tried yet). Captions are missing there
 - [ ] Highlighted clicks and keystrokes
 - [ ] Picture in picture, timeline previews

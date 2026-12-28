@@ -39,12 +39,11 @@ export interface Settings {
   startSpeed: number;
   captionLanguage: 'tr' | 'en' | 'ja';
   announcements: boolean;
-  updates: boolean;
   defaultAsked: boolean;
   openShortcut: string;
   recordShortcut: string;
   storySeen: boolean;
-  permissionsSeen: boolean;
+  setupSeen: boolean;
   useMicrophone: boolean;
   useMacSound: boolean;
   useCamera: boolean;
@@ -52,14 +51,16 @@ export interface Settings {
   area: Area;
 }
 
-export type Permission = 'screen' | 'microphone' | 'camera' | 'documents';
+export type Permission = 'screen' | 'microphone' | 'camera' | 'documents' | 'notifications';
 /** `denied` means that macOS will not ask again, and only System Settings can help. */
 export type Grant = 'granted' | 'unasked' | 'denied';
 
 export type Keys = Record<'record' | 'pause' | 'back' | 'listen' | 'undo' | 'microphone' | 'macSound' | 'camera' | 'picture', string>;
 
 /** The pages of the settings. */
-export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'clipboard' | 'shortcuts' | 'about';
+export type Section = 'general' | 'beadSection' | 'screenSettings' | 'voiceSettings' | 'player' | 'clipboard' | 'shortcuts' | 'news' | 'about';
+/** `link` is only true or false: the page asks for it by the id. */
+export interface News { id: string; date: string; title: string; text: string; link: boolean }
 
 export type Clip = { id: number; path: string | null } & (
   { kind: 'text'; text: string } | { kind: 'picture'; width: number; height: number } | { kind: 'files'; paths: string[] });
@@ -82,8 +83,12 @@ export interface Snapshot {
   waiting: string | null;
   /** A newer Boncuk. `loading` is how much of it has arrived, in percent. */
   update: { version: string; loading: number | null } | null;
-  /** The copy that is being written, or the last one until it is put away. */
-  render: Job | null;
+  /** What waits to be prepared, in its order, and what was finished last. */
+  queue: Job[];
+  /** The panel shows only this message under the bead. */
+  hint: { id: number; name: 'queued' | 'ready' | 'failed'; copied: boolean } | null;
+  /** The newest announcement, until it was read or put away. */
+  news: News | null;
   isDefault: boolean;
   coffee: boolean;
   permissions: Record<Permission, Grant>;
@@ -109,7 +114,9 @@ export type RenderSound = 'same' | 'k256' | 'k128' | 'k64' | 'k32' | 'none';
 export interface RenderChoice { goal: Goal; resolution: Resolution | null; codec: Codec; frames: number | null; sound: RenderSound }
 /** `atMost` is a promise and not a guess. */
 export interface Guess { bytes: number; atMost: boolean; width: number; height: number; frameRate: number }
-export interface Job { source: Entry; state: { name: 'working'; done: number } | { name: 'done'; made: Entry } | { name: 'failed'; word: string } }
+/** `was` is how large the file was that a copy was made from. */
+export type JobState = { name: 'waiting' } | { name: 'working'; done: number } | { name: 'stopped' } | { name: 'done'; file: string; was: number | null; bytes: number; seconds: number } | { name: 'failed'; word: string };
+export interface Job { id: number; name: string; kind: Kind | 'copy'; state: JobState }
 
 export interface Plan { bytes: number; sizes: [number | null, number | null, number | null] }
 export interface Line { start: number; end: number; text: string }
@@ -120,7 +127,6 @@ interface Events {
   library: null;
   opened: null;
   record: null;
-  finished: null;
   story: null;
   bar: number;
   count: number;
@@ -131,7 +137,7 @@ interface Events {
   clipboard: null;
   level: number;
   progress: number;
-  rendering: number;
+  working: { id: number; done: number };
   'tauri://drag-enter': { paths: string[] };
   'tauri://drag-leave': null;
   'tauri://drag-drop': { paths: string[] };

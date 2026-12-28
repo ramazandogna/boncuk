@@ -9,15 +9,14 @@ use std::time::Duration;
 use boncuk_core::audio::Polish;
 use boncuk_core::clips::{Clip, Clips, Copied, What};
 use boncuk_core::library::{free_path, move_file};
+use boncuk_core::news::{self, News};
 use boncuk_core::phase::{Action, Kind, Phase};
-use boncuk_core::session;
-use boncuk_core::settings::{Area, Language, Settings};
+use boncuk_core::settings::{Area, Language, Settings, write_atomically};
 use boncuk_core::take::SECOND;
 use boncuk_core::words::Tongue;
 use boncuk_host::capture::{Options, Recording, Target};
 use boncuk_host::clipboard;
 use boncuk_host::drag::Load;
-use boncuk_host::media;
 use boncuk_host::microphone::{self, Device, Microphone};
 use boncuk_host::overlay::Which;
 use boncuk_host::picker::{Picker, window_frame};
@@ -33,8 +32,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::library::{self, Library};
+use crate::queue::{Hint, JobView, Line};
 use crate::render;
-use crate::stage::{Stage, ask_stage, on_stage};
+use crate::stage::{Stage, ask_person, ask_stage, on_stage};
 use crate::update;
 use crate::voice::{Desk, Speaking};
 
@@ -44,6 +44,7 @@ const DISK_WARN: u64 = 5_000_000_000;
 const DAY: u64 = 24 * 3600;
 /// How far one press goes back in a voice take.
 const BACK: u64 = 10 * SECOND;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NEWS: &str = "https://raw.githubusercontent.com/ramazandogna/boncuk/main/announcements.json";
 
 /// Files that arrived before the app was ready for them.
@@ -65,6 +66,7 @@ pub struct App {
     pub(crate) quitting: AtomicBool,
     pub(crate) update: Mutex<update::State>,
     pub(crate) render: render::Desk,
+    pub(crate) line: Line,
     /// The panel waits for a file from Finder, so a click there does not close it.
     pub(crate) awaits_file: AtomicBool,
     clips: Mutex<Clips>,
@@ -138,9 +140,13 @@ pub struct Snapshot {
     version: String,
     waiting: Option<&'static str>,
     update: Option<update::View>,
-    render: Option<render::Job>,
+    queue: Vec<JobView>,
+    /// The panel is only a small message under the bead.
+    hint: Option<Hint>,
     /// Sound and video open in Boncuk when they are double-clicked.
     is_default: bool,
+    /// The newest announcement, until it was read or put away.
+    news: Option<News>,
     /// There is a page where people can buy a coffee.
     coffee: bool,
     permissions: Permissions,
@@ -153,6 +159,7 @@ struct Permissions {
     microphone: Grant,
     camera: Grant,
     documents: Grant,
+    notifications: Grant,
 }
 
 #[derive(Serialize)]
@@ -268,11 +275,14 @@ impl App {
             quitting: AtomicBool::new(false),
             update: Mutex::default(),
             render: render::Desk::default(),
+            line: Line::default(),
             awaits_file: AtomicBool::new(false),
             own_copy: AtomicIsize::new(-1),
         });
         tauri.manage(app.clone());
         Stage::build(&handle, &settings)?;
+        let answers = app.clone();
+        system::answer_notes(move || answers.open_from_icon());
         // macOS tells about files with an event, Windows on the command line.
         #[cfg(windows)]
         Self::open_files(&handle, files_in(std::env::args().skip(1)));
@@ -290,16 +300,18 @@ impl App {
             let app = app.clone();
             move || {
                 app.remember_update();
-                app.recover();
+                app.start_queue();
                 loop {
                     app.daily();
-                    std::thread::sleep(Duration::from_secs(DAY / 4));
+                    app.count();
+                    let waits = app.update_by_itself();
+                    std::thread::sleep(Duration::from_secs(if waits { 600 } else { DAY / 4 }));
                 }
             }
         });
         #[cfg(all(debug_assertions, target_os = "macos"))]
         crate::trial::start(&app);
-        if !settings.story_seen || app.asks_permissions() {
+        if !settings.story_seen || app.asks_setup() {
             app.toggle_panel();
         }
         Ok(())
@@ -402,7 +414,9 @@ impl App {
 
     pub fn choose_folder(self: &Arc<Self>, kind: Kind) -> Result<(), String> {
         let (now, tongue) = (self.folder(kind), tongue(&self.settings()));
-        let Some(Some(folder)) = ask_stage(&self.handle, move |stage| stage.choose_folder(&now, tongue)) else { return Ok(()) };
+        let Some(folder) = ask_person(&self.handle, move |stage, reply| stage.choose_folder(&now, tongue, reply)) else {
+            return Ok(());
+        };
         // What is in the old folder stays in the library.
         self.know_place(self.folder(kind));
         self.set(if kind == Kind::Voice { "voiceFolder" } else { "screenFolder" }, json!(folder))
@@ -417,13 +431,11 @@ impl App {
     }
 
     /// Asks where a finished recording should go. It is already safe in its folder.
-    fn place_file(self: &Arc<Self>, path: PathBuf) -> PathBuf {
-        let settings = self.settings();
-        if !settings.ask_where || self.quitting.load(Ordering::Relaxed) {
+    pub(crate) fn place_file(self: &Arc<Self>, path: PathBuf) -> PathBuf {
+        let (file, tongue) = (path.clone(), tongue(&self.settings()));
+        let Some(to) = ask_person(&self.handle, move |stage, reply| stage.choose_place(&file, tongue, reply)) else {
             return path;
-        }
-        let (file, tongue) = (path.clone(), tongue(&settings));
-        let Some(Some(to)) = ask_stage(&self.handle, move |stage| stage.choose_place(&file, tongue)) else { return path };
+        };
         if to == path {
             return path;
         }
@@ -451,6 +463,7 @@ impl App {
     pub fn quit(self: &Arc<Self>) {
         self.quitting.store(true, Ordering::Relaxed);
         self.stop();
+        self.finish_queue();
         self.handle.exit(0);
     }
 
@@ -460,10 +473,21 @@ impl App {
 
     /// Lets nothing start any more. `false` when something is being recorded.
     pub fn close_for_update(&self) -> bool {
+        let works = self.line.has_work();
         let inner = self.lock();
-        let free = !inner.phase.is_busy() && !self.render.is_working();
+        let free = !inner.phase.is_busy() && !works;
         self.quitting.store(free, Ordering::Relaxed);
         free
+    }
+
+    /// Nobody would notice if Boncuk was gone for a moment, and nothing would be lost.
+    pub fn is_unused(&self) -> bool {
+        let inner = self.lock();
+        let nothing = !inner.phase.is_busy() && !inner.voice.exists() && inner.settings.setup_seen;
+        drop(inner);
+        let windows = self.handle.webview_windows();
+        let shown = windows.values().any(|w| w.label() != "panel" && w.is_visible().unwrap_or(true));
+        nothing && !shown && !self.line.has_work() && !self.is_open()
     }
 
     pub fn is_open(&self) -> bool {
@@ -477,14 +501,18 @@ impl App {
     // What the pages see
 
     pub fn snapshot(&self) -> Snapshot {
-        let desk = ask_stage(&self.handle, |s| s.desk());
+        let (desk, hint) = ask_stage(&self.handle, |s| (s.desk(), s.hint())).unzip();
         let documents = self.documents_state();
+        // These look at the settings or wait for macOS, so they come before the lock.
+        let (news, notifications) = (self.unread(), Permission::Notifications.state());
         let home = self.documents.parent().unwrap_or(&self.documents);
         let short = |kind| {
             let folder = self.folder(kind);
             folder.strip_prefix(home).map_or_else(|_| folder.display().to_string(), |rest| format!("~/{}", rest.display()))
         };
         let folders = Folders { voice: short(Kind::Voice), screen: short(Kind::Screen) };
+        // The worker asks for our lock while it holds the queue, never the other way round.
+        let queue = self.line.view();
         let mut inner = self.lock();
         let microphone = microphone::current(inner.settings.microphone.as_deref());
         Snapshot {
@@ -502,14 +530,17 @@ impl App {
             version: self.handle.package_info().version.to_string(),
             waiting: inner.waiting.take(),
             update: self.update.lock().unwrap().view(),
-            render: self.render.job(),
+            queue,
+            hint: hint.flatten(),
             is_default: system::opens_media(),
+            news,
             coffee: crate::commands::COFFEE.is_some(),
             permissions: Permissions {
                 screen: Permission::Screen.state(),
                 microphone: Permission::Microphone.state(),
                 camera: Permission::Camera.state(),
                 documents,
+                notifications,
             },
             folders,
         }
@@ -677,7 +708,7 @@ impl App {
             || self.asking.load(Ordering::Relaxed)
             || self.aside.load(Ordering::Relaxed)
             || self.awaits_file.load(Ordering::Relaxed)
-            || self.asks_permissions()
+            || self.asks_setup()
         {
             return;
         }
@@ -780,7 +811,7 @@ impl App {
     }
 
     pub fn choose_picture(self: &Arc<Self>) -> bool {
-        let Some(Some(path)) = ask_stage(&self.handle, |stage| stage.choose_file(true)) else { return false };
+        let Some(path) = ask_person(&self.handle, |stage, reply| stage.choose_file(true, reply)) else { return false };
         let chosen = path.clone();
         match ask_stage(&self.handle, move |stage| stage.overlays.set_picture(&chosen)) {
             Some(Ok(())) => {
@@ -810,6 +841,7 @@ impl App {
             stage.set_live(next.is_live());
             stage.overlays.set_editable(next == Phase::Idle);
         });
+        self.line.ring();
         self.changed();
         true
     }
@@ -915,9 +947,9 @@ impl App {
         self.is_starting(attempt)
     }
 
-    /// The panel shows the permissions until they are given or put off.
-    fn asks_permissions(&self) -> bool {
-        !self.settings().permissions_seen && [Permission::Screen, Permission::Microphone].iter().any(|p| !p.granted())
+    /// The panel shows what Boncuk does by itself until the person has seen it.
+    fn asks_setup(&self) -> bool {
+        !self.settings().setup_seen
     }
 
     fn ask_for(self: &Arc<Self>, permission: Permission) -> bool {
@@ -1149,68 +1181,28 @@ impl App {
             // What reached the disk can still be finished.
             eprintln!("closing the recording: {e}");
         }
-        let made = self.finish_session(&session);
+        // From here on the panel belongs to the person again. The rest happens in the queue.
+        let id = self.enqueue_recording(Kind::Screen, session);
+        self.show_hint(Hint { id, name: "queued", copied: false }, true);
         self.step(Action::Finished);
         on_stage(&self.handle, |stage| {
             stage.film(None);
         });
         self.show_overlays();
-        match made {
-            Ok(path) => self.finished(path),
-            Err(e) => self.notice("notFinished", e),
-        }
+        self.sound("dur", 1.0);
     }
 
-    fn polish(&self) -> Polish {
+    pub(crate) fn polish(&self) -> Polish {
         let s = self.settings();
         Polish { noise: s.noise, loudness: s.loudness, soften_plosives: s.soften_plosives }
     }
 
-    fn finish_session(self: &Arc<Self>, session: &Path) -> Result<PathBuf, String> {
-        let out = self.new_file(true, "mp4")?;
-        session::finish(session, self.polish(), &out, media::length, media::join)?;
-        system::mark(&out)?;
-        // The raw files are not deleted, so a mistake in here can be undone.
-        if let Err(e) = system::move_to_trash(session) {
-            eprintln!("the raw recording stays in {}: {e}", session.display());
-            let _ = std::fs::rename(session.join(session::PICTURE), session.join("kept.mov"));
-        }
-        Ok(out)
-    }
-
-    fn new_file(self: &Arc<Self>, screen: bool, extension: &str) -> Result<PathBuf, String> {
-        let folder = self.open_folder(if screen { Kind::Screen } else { Kind::Voice })?;
+    /// The name that a recording gets, from the moment it ended.
+    pub(crate) fn recording_name(&self, kind: Kind) -> String {
         let words = tongue(&self.settings());
-        let what = if screen { words.screen_recording() } else { words.voice_recording() };
+        let what = if kind == Kind::Screen { words.screen_recording() } else { words.voice_recording() };
         let [year, month, day, hour, minute] = system::local_time();
-        let name = format!("{what} {year}-{month:02}-{day:02} {hour:02}.{minute:02}");
-        Ok(free_path(&folder, &name, extension))
-    }
-
-    fn finished(self: &Arc<Self>, path: PathBuf) {
-        let path = &self.place_file(path);
-        system::copy_file(path);
-        self.library_changed();
-        self.notice("copied", "");
-        self.sound("dur", 1.0);
-        std::thread::sleep(Duration::from_millis(250));
-        self.sound("bitti", 1.0);
-        let _ = self.handle.emit("finished", ());
-    }
-
-    /// Finishes recordings that were cut off by a crash or a power cut.
-    fn recover(self: &Arc<Self>) {
-        for session in session::unfinished(&self.data.join("recordings")) {
-            match self.finish_session(&session) {
-                Ok(_) => {
-                    self.library_changed();
-                    self.notice("recovered", "");
-                }
-                Err(e) => {
-                    eprintln!("{} could not be recovered: {e}", session.display());
-                }
-            }
-        }
+        format!("{what} {year}-{month:02}-{day:02} {hour:02}.{minute:02}")
     }
 
     // Voice
@@ -1379,27 +1371,23 @@ impl App {
         Ok(())
     }
 
-    /// Makes the finished sound file and clears the desk.
+    /// Puts the take into the queue and clears the desk for the next one.
     pub fn finish_voice(self: &Arc<Self>) -> Result<(), String> {
-        let polish = self.polish();
-        let out = self.new_file(false, "m4a")?;
         let mut inner = self.lock();
         inner.playback = None;
         if inner.voice.length() == 0 || inner.phase != Phase::Idle {
             return Err("nothing to finish".into());
         }
-        let mix = inner.voice.render(polish, "finished.wav")?;
-        let draft = mix.with_extension("m4a");
-        let _ = std::fs::remove_file(&draft);
-        media::join(None, Some(&mix), &draft)?;
-        move_file(&draft, &out)?;
-        system::mark(&out)?;
         let folder = inner.voice.folder().to_path_buf();
-        system::move_to_trash(&folder)?;
+        let root = self.data.join("queue");
+        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        let waits = free_path(&root, &format!("voice-{}", library::now()), "take");
+        std::fs::rename(&folder, &waits).map_err(|e| e.to_string())?;
         inner.voice = Desk::open(&folder);
         drop(inner);
-        self.changed();
-        self.finished(out);
+        self.enqueue_recording(Kind::Voice, waits);
+        self.sound("sec", 1.0);
+        self.notice("hintQueued", "");
         Ok(())
     }
 
@@ -1420,7 +1408,27 @@ impl App {
             let _ = window.set_focus();
             return self.make_room();
         }
-        self.make_window("player", &entry.name, 760.0, 560.0, true);
+        let (width, height) = self.player_size(&entry);
+        self.make_window("player", &entry.name, width, height, true);
+    }
+
+    /// As large as the picture, as long as the display has room around it.
+    fn player_size(&self, entry: &crate::library::Entry) -> (f64, f64) {
+        // Beside the picture, and above and below it.
+        // The question that is asked once has a row of its own.
+        let around = (36.0, if self.settings().default_asked { 160.0 } else { 228.0 });
+        let usual = (760.0, 560.0);
+        let at = self.handle.cursor_position().ok();
+        let display = at.and_then(|p| self.handle.monitor_from_point(p.x, p.y).ok().flatten());
+        let Some(display) = display.or_else(|| self.handle.primary_monitor().ok().flatten()) else { return usual };
+        if entry.width == 0 || entry.height == 0 {
+            return usual;
+        }
+        let scale = display.scale_factor();
+        let (width, height) = (entry.width as f64 / scale, entry.height as f64 / scale);
+        let room = (display.size().width as f64 / scale * 0.8, display.size().height as f64 / scale * 0.84);
+        let k = ((room.0 - around.0) / width).min((room.1 - around.1) / height).min(1.0);
+        ((width * k + around.0).max(usual.0), (height * k + around.1).max(usual.1))
     }
 
     /// Files from Finder. There is one player, so the first one opens.
@@ -1661,28 +1669,73 @@ impl App {
             return;
         }
         self.remember("lastCheck", library::now().into());
-        if settings.updates
-            && let Err(e) = self.look_for_update()
-        {
+        if let Err(e) = self.look_for_update() {
             eprintln!("looking for an update: {e}");
         }
         if !settings.announcements {
             return;
         }
-        let Some(news) = system::fetch(NEWS) else { return };
-        let Ok(Value::Array(news)) = serde_json::from_slice::<Value>(&news) else { return };
-        let Some(newest) = news.first() else { return };
-        let id = newest["id"].as_str().unwrap_or_default();
-        let text = newest[tongue(&settings).code()].as_str().or(newest["en"].as_str()).unwrap_or_default();
-        if !id.is_empty() && id != settings.last_announcement && !text.is_empty() {
-            self.remember("lastAnnouncement", id.into());
-            self.notice("news", text);
+        let Some(newest) = self.fetch_news().and_then(|all| all.into_iter().next()) else { return };
+        if newest.id != settings.last_announcement {
+            self.remember("lastAnnouncement", newest.id.clone().into());
+            if settings.last_announcement.is_empty() {
+                // Somebody who has just met Boncuk has missed nothing.
+                return self.read_news(&newest.id);
+            }
+            system::notify(&newest.id, &newest.title, &newest.text, newest.link.as_deref());
+            self.changed();
         }
+    }
+
+    /// The announcement that waits in the panel.
+    fn unread(&self) -> Option<News> {
+        let settings = self.settings();
+        if !settings.announcements || settings.last_announcement == settings.seen_announcement {
+            return None;
+        }
+        self.news(false).into_iter().find(|n| n.id == settings.last_announcement)
+    }
+
+    pub fn read_news(self: &Arc<Self>, id: &str) {
+        self.remember("seenAnnouncement", id.into());
+        self.changed();
+    }
+
+    /// The published announcements. They are kept for when there is no network.
+    fn fetch_news(&self) -> Option<Vec<News>> {
+        #[allow(unused_mut)]
+        let mut link = NEWS.to_string();
+        #[cfg(debug_assertions)]
+        if let Some(other) = std::env::var("BONCUK_NEWS").ok().filter(|link| !link.is_empty()) {
+            link = other;
+        }
+        let found = system::fetch(&link)?;
+        let all = news::read(&found, tongue(&self.settings()).code(), VERSION);
+        if !all.is_empty()
+            && let Err(e) = write_atomically(&self.data.join("news.json"), &found)
+        {
+            eprintln!("the announcements were not kept: {e}");
+        }
+        Some(all)
+    }
+
+    /// Everything Boncuk had to say, the newest first: from the network when the person
+    /// allows it, else what was read last, else what this version brought along.
+    pub fn news(&self, look: bool) -> Vec<News> {
+        let settings = self.settings();
+        let code = tongue(&settings).code();
+        let fresh = if look && settings.announcements { self.fetch_news() } else { None };
+        let kept = || std::fs::read(self.data.join("news.json")).ok().map(|file| news::read(&file, code, VERSION));
+        fresh
+            .filter(|all| !all.is_empty())
+            .or_else(kept)
+            .filter(|all| !all.is_empty())
+            .unwrap_or_else(|| news::read(news::BUILT_IN, code, VERSION))
     }
 
     /// The app is quitting. A recording is closed, and finished at the next start.
     pub fn close(&self) {
-        self.cancel_render();
+        self.close_queue();
         let recording = self.lock().recording.take();
         if let Some(recording) = recording
             && let Err(e) = recording.stop()

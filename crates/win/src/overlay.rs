@@ -6,6 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use boncuk_core::placement::{Frame, Room, ratio};
@@ -16,7 +17,6 @@ use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
-use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 use windows::core::PCWSTR;
 
 use crate::camera::Camera;
@@ -672,20 +672,23 @@ const PLACE: &str = r#"<circle cx="6" cy="6" r="1.2"/><circle cx="12" cy="6" r="
 
 // Choosing files
 
-thread_local!(static CHOOSING: Cell<bool> = const { Cell::new(false) });
+static CHOOSING: AtomicUsize = AtomicUsize::new(0);
+
+/// Gets the choice of the person, or nothing when they changed their mind.
+pub type Reply = Box<dyn FnOnce(Option<PathBuf>) + Send>;
 
 /// Windows shows its own window for choosing a file.
 pub fn is_choosing(_: Main) -> bool {
-    CHOOSING.get()
+    CHOOSING.load(Ordering::Relaxed) > 0
 }
 
 const PICTURES: &str = "*.png;*.jpg;*.jpeg;*.heic;*.webp;*.gif;*.bmp;*.tif;*.tiff";
 const EVERYTHING: &str = "*.png;*.jpg;*.jpeg;*.heic;*.webp;*.gif;*.bmp;*.tif;*.tiff;*.mp4;*.mov;*.m4v;*.m4a;*.mp3;*.wav";
 
 /// Lets the person choose a picture file.
-pub fn choose_file(_: Main, only_pictures: bool) -> Option<PathBuf> {
+pub fn choose_file(_: Main, only_pictures: bool, reply: Reply) {
     let kinds = if only_pictures { PICTURES } else { EVERYTHING };
-    ask(&FileOpenDialog, |dialog| {
+    ask(FileOpenDialog, reply, move |dialog| {
         let (name, kinds) = (wide(kinds), wide(kinds));
         let filter = COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(kinds.as_ptr()) };
         unsafe { dialog.SetFileTypes(&[filter]) }
@@ -693,20 +696,22 @@ pub fn choose_file(_: Main, only_pictures: bool) -> Option<PathBuf> {
 }
 
 /// A folder of the person's choice.
-pub fn choose_folder(_: Main, now: &Path, button: &str) -> Option<PathBuf> {
-    ask(&FileOpenDialog, |dialog| unsafe {
+pub fn choose_folder(_: Main, now: &Path, button: &str, reply: Reply) {
+    let (now, button) = (now.to_path_buf(), button.to_string());
+    ask(FileOpenDialog, reply, move |dialog| unsafe {
         dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
-        start_in(dialog, now);
-        let button = wide(button);
+        start_in(dialog, &now);
+        let button = wide(&button);
         dialog.SetOkButtonLabel(PCWSTR(button.as_ptr()))
     })
 }
 
 /// Asks where a finished file should go. It starts at the place where the file is now.
-pub fn choose_place(_: Main, file: &Path, message: &str, button: &str) -> Option<PathBuf> {
-    let extension = file.extension()?.to_string_lossy().into_owned();
-    ask(&FileSaveDialog, |dialog| unsafe {
-        let (title, button, end) = (wide(message), wide(button), wide(&extension));
+pub fn choose_place(_: Main, file: &Path, message: &str, button: &str, reply: Reply) {
+    let extension = file.extension().unwrap_or_default().to_string_lossy().into_owned();
+    let (file, message, button) = (file.to_path_buf(), message.to_string(), button.to_string());
+    ask(FileSaveDialog, reply, move |dialog| unsafe {
+        let (title, button, end) = (wide(&message), wide(&button), wide(&extension));
         let kinds = wide(&format!("*.{extension}"));
         let filter = COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: PCWSTR(kinds.as_ptr()) };
         dialog.SetFileTypes(&[filter])?;
@@ -731,28 +736,35 @@ fn start_in(dialog: &IFileDialog, folder: &Path) {
     }
 }
 
+/// The window has a thread of its own, so everything else goes on while it is open.
 fn ask(
+    kind: windows::core::GUID,
+    reply: Reply,
+    prepare: impl FnOnce(&IFileDialog) -> windows::core::Result<()> + Send + 'static,
+) {
+    CHOOSING.fetch_add(1, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let chosen = choose(&kind, prepare);
+        CHOOSING.fetch_sub(1, Ordering::Relaxed);
+        reply(chosen);
+    });
+}
+
+fn choose(
     kind: &windows::core::GUID,
     prepare: impl FnOnce(&IFileDialog) -> windows::core::Result<()>,
 ) -> Option<PathBuf> {
-    // The window of the one who asks waits behind it.
-    let owner = unsafe { GetForegroundWindow() };
-    let mut process = 0;
-    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(owner, Some(&mut process)) };
-    let owner = (process == std::process::id()).then_some(owner);
-    CHOOSING.set(true);
     let chosen = unsafe {
         let _ = OleInitialize(None);
         CoCreateInstance::<_, IFileDialog>(kind, None, CLSCTX_INPROC_SERVER).and_then(|dialog| {
             prepare(&dialog)?;
-            dialog.Show(owner)?;
+            dialog.Show(None)?;
             let name = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
             let path = PathBuf::from(name.to_string().unwrap_or_default());
             CoTaskMemFree(Some(name.0 as *const _));
             Ok(path)
         })
     };
-    CHOOSING.set(false);
     match chosen {
         Ok(path) => Some(path),
         // Closing it without a choice is an answer too.

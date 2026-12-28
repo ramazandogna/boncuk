@@ -19,6 +19,9 @@ export const eye = (state: Eye, count = 0) => `<svg viewBox="0 0 100 100" aria-h
 export const coffee = '<svg viewBox="0 0 110 110" aria-hidden="true"><path d="M54 4C82 2 105 24 106 53C107 83 85 106 56 107C27 107.500 4 86 4 57C4 28 26 6 54 4z" fill="#1238b0"/><path d="M14 41C18 25 30 14 45 11" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" opacity=".8"/><circle cx="55" cy="56" r="38" fill="#fff"/><circle cx="55" cy="56" r="31" fill="#4aa9e4"/><path d="M74 40 86 30a5.500 5.500 0 0 1 8 8L82 49" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><circle cx="56.500" cy="58" r="24.500" fill="#0b1433" opacity=".16"/><circle cx="55" cy="56" r="24" fill="#fff"/><circle cx="55" cy="56" r="20" fill="#8a5a36"/><path d="M55 38.500a17.500 17.500 0 1 1-12 30.200C47 66 45 61 49 58C54 54 47 47 55 38.500z" fill="#2a130a"/><circle cx="46" cy="49" r="1.800" fill="#c79566"/><circle cx="43.500" cy="54.500" r="1.200" fill="#c79566"/></svg>';
 
 const drawings = {
+  grip: '<path stroke-width="2.600" d="M9.500 6.500h0M14.500 6.500h0M9.500 12h0M14.500 12h0M9.500 17.500h0M14.500 17.500h0"/>',
+  down: '<path d="m7 10 5 5 5-5"/>',
+  again: '<path d="M19.5 12a7.5 7.5 0 1 1-2.300-5.400M19.500 4v4.200h-4.200"/>',
   check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
   bead: '<path d="M12 3v4"/><circle cx="12" cy="14" r="7"/><circle cx="12" cy="14" r="2.6"/>',
   full: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3M15 20h3a2 2 0 0 0 2-2v-3"/>',
@@ -42,6 +45,9 @@ const drawings = {
   file: '<path d="M7 3.500h6.500L18 8v12.500H7zM13.500 3.500V8H18"/>',
   look: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
   back: '<path d="M11 6.500L5.500 12l5.500 5.500M18.500 6.500L13 12l5.500 5.500"/>',
+  back10: '<path d="M4.500 11.500a7.500 7.500 0 1 0 3.400-6.200M8.800 2.500 7.500 5.600l3.200 1.200"/><text x="12" y="14.600" text-anchor="middle" font-size="7.500" font-weight="700" fill="currentColor" stroke="none">10</text>',
+  on10: '<path d="M19.500 11.500a7.500 7.500 0 1 1-3.400-6.200M15.200 2.500l1.300 3.100-3.200 1.200"/><text x="12" y="14.600" text-anchor="middle" font-size="7.500" font-weight="700" fill="currentColor" stroke="none">10</text>',
+  mute: '<path d="M3 9.500v5h3.300L11 18.500v-13L6.300 9.500zM15.500 9.500l5 5M20.500 9.500l-5 5"/>',
   play: '<path d="M7.500 5.500v13l10-6.500z" fill="currentColor"/>',
   pause: '<path d="M9 6v12M15 6v12" stroke-width="2.600"/>',
   shrink: '<path d="M4 10h6V4M20 14h-6v6M10 10 4 4M14 14l6 6"/>',
@@ -49,6 +55,7 @@ const drawings = {
   captions: '<rect x="3" y="5" width="18" height="14" rx="3.500"/><path d="M7 11h4M13.500 11H17M7 15h7M16.500 15h.5"/>',
   general: '<circle cx="12" cy="12" r="8"/><circle cx="12.500" cy="12.500" r="3"/>',
   screen: '<rect x="3" y="5" width="18" height="12" rx="3"/><path d="M9 20.500h6"/>',
+  news: '<path d="M4 10v4h3l8 4V6l-8 4zM18.500 9.500a4 4 0 0 1 0 5M8 14.500 9.500 19"/>',
   info: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.1"/>',
 };
 

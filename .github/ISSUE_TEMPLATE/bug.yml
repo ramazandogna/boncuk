@@ -1,5 +1,5 @@
 name: Something is wrong
-description: Report a problem in the app or the prototype. İsterseniz Türkçe yazın.
+description: Report a problem in the app. İsterseniz Türkçe yazın.
 labels: [bug]
 body:
   - type: textarea
@@ -18,7 +18,7 @@ body:
   - type: input
     id: system
     attributes:
-      label: Mac, macOS and Boncuk version
-      placeholder: MacBook Pro M2, macOS 27.2, Boncuk 0.1
+      label: Computer, system and Boncuk version
+      placeholder: MacBook Pro M2, macOS 27.2, Boncuk 0.2 · or ThinkPad, Windows 11, Boncuk 0.2
     validations:
       required: true

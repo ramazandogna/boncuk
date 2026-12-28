@@ -18,9 +18,11 @@ windows-core = "0.62"
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
 features = [
+  "Data_Xml_Dom",
   "Foundation",
   "Graphics_Capture",
   "Graphics_DirectX_Direct3D11",
+  "UI_Notifications",
   "Win32_Devices_Properties",
   "Win32_Globalization",
   "Win32_Graphics_Direct3D",

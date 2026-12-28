@@ -1,8 +1,9 @@
 import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type Pane, type Place, type Resolution, type Section, type Snapshot } from './api';
 import { command, draw, escape, hint, keyed, keyNames, other, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, logo, type Eye, type Icon } from './icons';
-import { complete, permit, permits } from './permits';
-import { awaitsFile, hover, progress, renderActions, renderPage, setUp, take as takeFile } from './render';
+import { complete, permit, permits, unasked } from './permits';
+import { hintPill, noHint, queueActions, queueCard, setUpQueue, working } from './queue';
+import { awaitsFile, hover, renderActions, renderPage, setUp, take as takeFile } from './render';
 import { clock, decimal, isWord, LANGUAGES, lower, size, speak, w, type Word } from './words';
 
 /** Bars of the waveform for each second. The same number is in the core. */
@@ -21,6 +22,8 @@ let tab: Tab = 'screen';
 let list: Entry[] = [];
 let started = 0;
 let story: number | null = null;
+/** The questions of macOS come one after the other. */
+let askingAll = false;
 /** The person was asked for the screen in this run. It works only after a restart. */
 let askedScreen = false;
 let note = '';
@@ -74,10 +77,12 @@ const footer = () => phase() === 'confirming' ? '' :
 
 const card = (content: string, name = '') => `${nav()}<div class="p gl sb2 ${name}" data-glass>${content}${footer()}</div>`;
 
-/** A newer Boncuk. It waits under the panel until the person wants it. */
+/** A newer Boncuk, or something that it has to say. Both wait under the panel. */
 const news = () => {
   const { update } = app;
-  if (!update || phase() !== 'idle') return '';
+  if (phase() !== 'idle') return '';
+  if (!update) return app.news ? `<div class="news said gl" data-glass role="status">${logo()}<span><b>${escape(app.news.title)}</b><small>${escape(app.news.text)}</small></span>${
+    app.news.link ? `<button class="pl d" data-a="readNews">${w('newsMore')}</button>` : ''}<button class="ib" data-a="seenNews" aria-label="${w('close')}">${icon('close')}</button></div>` : '';
   return `<div class="news gl" data-glass role="status">${logo()}<span>${update.loading === null ? w('updateReady', update.version) : w('updateLoading', `${update.loading}`)}</span>${
     update.loading === null ? `<button class="pl d" data-a="update">${w('updateNow')}</button>` : `<i class="meter"><i style="width:${update.loading}%"></i></i>`}</div>`;
 };
@@ -223,21 +228,32 @@ const libraryPage = () => card(`${list.length ? `<div class="li" data-scroll>${l
   return `<div class="it"><button data-a="open" data-v="${path}">${thumb(e)}<span><b>${name}</b><small>${about}, ${size(e.bytes)}</small></span></button><button class="ib" data-a="reveal" data-v="${path}" title="${w('reveal')}" aria-label="${name}: ${lower(w('reveal'))}">${icon('folder')}</button><button class="ib" data-a="remove" data-v="${path}" aria-label="${name}: ${lower(w('remove'))}">${icon('trash')}</button></div>`;
 }).join('')}</div>` : `<div class="sb" style="margin:auto">${w('empty')}</div>`}<button class="dr" data-a="choose">${w('openOther')}</button>`);
 
-/** Steps of the story: the language, what it is, two to read, the permissions, and where to
- *  hang the bead. */
-const TONGUE = 0, INTRO = 1, PERMITS = 4, HANG = 5;
+/** Steps of the first start: the language, the permissions, what Boncuk does by itself, what
+ *  it is, two to read, and where to hang the bead. */
+const TONGUE = 0, PERMITS = 1, SETUP = 2, INTRO = 3, HANG = 6;
 
 /** The Mac's language is chosen already, or English when Boncuk does not speak it. */
 const tonguePage = () => `<div class="story gl" data-glass><h2>${w('language')}</h2><div class="tongues" role="group" aria-label="${w('language')}">${LANGUAGES.map(([code, name]) =>
   `<button data-a="tongue" data-v="${code}" lang="${code}" aria-pressed="${code === app.tongue}">${name}</button>`).join('')}</div>
-  <div class="pr"><button class="pl d" data-a="story" data-v="${INTRO}" ${keyed('Enter')}>${w('next')}</button></div>${dots(TONGUE)}</div>`;
+  <div class="pr"><button class="pl d" data-a="story" data-v="${PERMITS}" ${keyed('Enter')}>${w('next')}</button></div>${dots(TONGUE)}</div>`;
 
-function permitsPage(alone: boolean) {
-  const all = complete(app), again = askedScreen && app.permissions.screen !== 'granted';
-  const go = alone ? 'data-a="permitted"' : `data-a="story" data-v="${HANG}"`;
-  return `<div class="story gl" data-glass><h2>${w('permitTitle')}</h2><p>${w('permitText')}</p><div class="permits">${permits(app, true)}</div><small>${w('permitRest')}</small>${
-    again ? `<p style="font-size:14px">${w('permitRestart')}</p>` : ''}<div class="pr">${again ? `<button class="pl" data-a="restart">${w('restart')}</button>` : ''}
-    <button class="pl${all ? ' d' : ''}" ${go} ${keyed('Enter')}>${w(all ? (alone ? 'done' : 'next') : 'later')}</button></div>${alone ? '' : dots(PERMITS)}</div>`;
+/** One button asks for everything, one question after the other. */
+function permitsPage() {
+  const again = askedScreen && app.permissions.screen !== 'granted', left = unasked(app).filter(name => !(name === 'screen' && askedScreen));
+  const next = (main: boolean, word: Word) => `<button class="pl${main ? ' d' : ''}" data-a="story" data-v="${SETUP}" ${main ? keyed('Enter') : ''}>${w(word)}</button>`;
+  return `<div class="story gl" data-glass><h2>${w('permitTitle')}</h2><p>${w('permitText')}</p><div class="permits">${permits(app)}</div>${
+    again ? `<p style="font-size:14px">${w('permitRestart')}</p>` : ''}<div class="pr">${
+    left.length ? `${next(false, 'later')}<button class="pl d" data-a="permitAll" ${keyed('Enter')} ${askingAll ? 'disabled' : ''}>${w('permitAll')}</button>`
+      : again ? `${next(false, 'later')}<button class="pl d" data-a="restart" ${keyed('Enter')}>${w('restart')}</button>`
+        : next(true, complete(app) ? 'next' : 'later')}</div>${dots(PERMITS)}</div>`;
+}
+
+/** What Boncuk does by itself. People who had it before see this once, on its own. */
+function setupPage(alone: boolean) {
+  return `<div class="story gl" data-glass><h2>${w('setupTitle')}</h2><p>${w('setupText')}</p><div class="permits">${alone && app.permissions.notifications !== 'granted' ? permits(app, 'notifications') : ''}
+    <div class="st permit"><span class="ic">${icon('play')}</span><span>${w('defaultOpen')}<small>${w('defaultNote')}</small></span>${app.isDefault ? `<span class="ok">${icon('check')}</span>` : `<button class="pl d" data-a="makeDefault">${w('defaultMake')}</button>`}</div>
+    <button class="st permit" role="switch" aria-checked="${app.settings.openAtLogin}" data-a="flipLogin"><span class="ic">${icon('general')}</span><span>${w('openAtLogin')}</span><i class="sw"></i></button></div>
+    <div class="pr"><button class="pl d" data-a="setUp" ${keyed('Enter')}>${w(alone ? 'done' : 'next')}</button></div>${alone ? '' : dots(SETUP)}</div>`;
 }
 
 /** What Boncuk is for, in three lines. */
@@ -247,17 +263,18 @@ const dots = (step: number) => `<div class="dt" aria-hidden="true">${Array.from(
 
 function storyPage(step: number) {
   if (step === TONGUE) return tonguePage();
-  if (step === PERMITS) return permitsPage(false);
-  const [title, text] = ([, ['introTitle', 'introText'], ['story2', 'story2Text'], ['story3', 'story3Text'], , ['story4', 'story4Text']] as const)[step]!;
+  if (step === PERMITS) return permitsPage();
+  if (step === SETUP) return setupPage(false);
+  const [title, text] = ([['introTitle', 'introText'], ['story2', 'story2Text'], ['story3', 'story3Text'], ['story4', 'story4Text']] as const)[step - INTRO];
   return `<div class="story gl" data-glass><h2>${w(title)}</h2><p>${w(text)}</p>${step !== INTRO ? '' : `<div class="three">${JOBS.map(([sign, name, what]) =>
     `<div><span class="orb">${icon(sign)}</span><b>${w(name)}</b><small>${w(what)}</small></div>`).join('')}</div>`}<div class="pr">${step < HANG
-    ? `<button class="pl" data-a="story" data-v="${PERMITS}">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
+    ? `<button class="pl" data-a="story" data-v="${HANG}">${w('skip')}</button><button class="pl d" data-a="story" data-v="${step + 1}" ${keyed('Enter')}>${w('next')}</button>`
     : `<button class="pl" data-a="hang" data-v="left">${w('toLeft')}</button>${app.notch ? `<button class="pl d" data-a="hang" data-v="notch">${w('toNotch')}</button>` : ''}<button class="pl${app.notch ? '' : ' d'}" data-a="hang" data-v="right">${w('toRight')}</button>`}</div>
     ${dots(step)}${step !== INTRO ? '' : `<p style="font-size:14px;margin-top:14px">${w('storyHint')}</p>`}</div>`;
 }
 
-/** People who had Boncuk before get the permissions once, on their own. */
-const asksPermits = () => !app.settings.permissionsSeen && !complete(app) && phase() === 'idle';
+/** An older Boncuk did not count and did not update by itself, so its people are told. */
+const asksSetup = () => !app.settings.setupSeen && phase() === 'idle';
 
 // Drawing
 
@@ -277,8 +294,15 @@ function render() {
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
-  const content = story !== null ? storyPage(story) : asksPermits() ? permitsPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, render: () => card(renderPage(app, list), 'rn'), clipboard: clipboardPage }[tab]()}</div>`;
-  draw(page, content + (story === null && !asksPermits() ? news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
+  // After a recording the panel makes way, and only a small message stays.
+  if (app.hint && story === null) {
+    draw(page, hintPill(app));
+    shown = null;
+    return measure();
+  }
+  noHint();
+  const content = story !== null ? storyPage(story) : asksSetup() ? setupPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, render: () => card(renderPage(app, list), 'rn'), clipboard: clipboardPage }[tab]()}</div>`;
+  draw(page, content + (story === null && !asksSetup() ? (['idle', 'confirming'].includes(phase()) ? queueCard(app, tab === 'render') : '') + news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
   glide();
   measure();
@@ -288,7 +312,7 @@ function render() {
 /** While there is a place to drop a file on, a click in Finder does not close the panel. */
 let awaiting = false;
 function tellAwaiting() {
-  const wanted = tab === 'render' && awaitsFile(app);
+  const wanted = tab === 'render' && !app.hint && awaitsFile();
   if (wanted === awaiting) return;
   awaiting = wanted;
   void call('await_file', { on: wanted });
@@ -478,6 +502,7 @@ function record() {
 
 const actions: Record<string, (value: string) => unknown> = {
   ...renderActions,
+  ...queueActions,
   tab(value) {
     if (value === tab) return;
     hush();
@@ -554,12 +579,29 @@ const actions: Record<string, (value: string) => unknown> = {
     if (story !== null) localStorage.setItem('step', String(story));
     return call('restart');
   },
-  permitted: () => call('set', { key: 'permissionsSeen', value: true }),
+  async permitAll() {
+    askingAll = true;
+    render();
+    for (const name of unasked(app)) {
+      if (name === 'screen') askedScreen = true;
+      await permit(name);
+      await refresh();
+    }
+    askingAll = false;
+    render();
+  },
+  async flipLogin() { sound('tik'); await call('set', { key: 'openAtLogin', value: !app.settings.openAtLogin }); },
+  makeDefault: () => call('make_default').then(refresh),
+  async setUp() {
+    if (story !== null) actions.story(String(INTRO));
+    await call('end_setup');
+  },
+  readNews: () => app.news && call('open_news', { id: app.news.id }).then(() => actions.seenNews('')),
+  seenNews: () => app.news && call('read_news', { id: app.news.id }),
   async tongue(value) { sound('sec'); await call('set', { key: 'language', value }); await refresh(); },
   story(value) { story = +value; sound('tik'); render(); },
   async hang(value) {
     story = null;
-    await call('set', { key: 'permissionsSeen', value: true });
     await call('end_story', { place: value as Place });
     await refresh();
   },
@@ -598,30 +640,27 @@ async function loadLibrary() {
 
 export async function start() {
   setUp({ thumb, render, say }, page);
+  setUpQueue(render, page);
   on('changed', () => void refresh());
   on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); });
   on('library', () => { if (tab === 'library' || tab === 'render') void loadLibrary(); });
-  on('rendering', progress);
+  on('working', working);
   on('tauri://drag-enter', ({ paths }) => hover(paths.length > 0));
   on('tauri://drag-leave', () => hover(false));
   on('tauri://drag-drop', ({ paths }) => {
     hover(false);
-    // A copy that is being written, or a recording, has the panel for itself.
-    if (!paths.length || phase() !== 'idle' || app.render?.state.name === 'working') return;
-    if (app.render) void call('cancel_render');
+    if (!paths.length || phase() !== 'idle' || app.hint) return;
     if (tab !== 'render') actions.tab('render');
     void takeFile(paths[0]);
   });
   on('record', record);
-  on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
   on('story', () => { story = INTRO; render(); });
   on('level', level);
   on('head', head => Object.assign(take, { head, selection: null, fresh: null }));
   on('count', left => { count = left; if (phase() === 'starting') render(); });
   on('key', key => press(page, key, true));
   on('notice', ({ name, detail }) => {
-    if (name === 'news') say(escape(detail));
-    else if (isWord(name)) say(escape(w(name, detail)));
+    if (isWord(name)) say(escape(w(name, detail)));
   });
   on('bar', value => {
     if (!live('voice') || !take.fresh) return;
@@ -631,7 +670,7 @@ export async function start() {
     follow();
   });
   // Back from System Settings: look again what is allowed now.
-  addEventListener('focus', () => { if (story === PERMITS || asksPermits()) void refresh(); });
+  addEventListener('focus', () => { if (story === PERMITS || story === SETUP || asksSetup()) void refresh(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   await refresh();
 }

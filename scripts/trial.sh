@@ -30,7 +30,7 @@ start)
   mkdir -p "$folder"
   rm -f "$folder/in" "$folder/out"
   before=" $(all | tr '\n' ' ')"
-  open -g -n --env "BONCUK_TRIAL=$folder" --env "BONCUK_UPDATES=${BONCUK_UPDATES:-}" --stdout "$folder/log" --stderr "$folder/log" "$app"
+  open -g -n --env "BONCUK_TRIAL=$folder" --env "BONCUK_UPDATES=${BONCUK_UPDATES:-}" --env "BONCUK_NEWS=${BONCUK_NEWS:-}" --env "BONCUK_COUNT=${BONCUK_COUNT:-}" --stdout "$folder/log" --stderr "$folder/log" "$app"
   tries=0
   while [ $tries -lt 100 ]; do
     for one in $(all); do case "$before" in *" $one "*) ;; *) echo "$one" > "$folder/pid"; exit ;; esac; done

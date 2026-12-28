@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use boncuk_core::queue::STOPPED;
+use boncuk_core::session::Progress;
 use boncuk_core::wav::Reader;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_av_foundation::*;
@@ -245,7 +247,10 @@ pub(crate) fn format_hint(track: &AVAssetTrack) -> Option<Retained<CMFormatDescr
 }
 
 /// Copies the picture as it is and encodes the sound beside it.
-pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()> {
+/// `progress` runs from 0 to 1 and answers `false` to stop.
+pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path, progress: &Progress) -> Result<()> {
+    let tell = |done: f64| if progress(done.clamp(0.0, 1.0)) { Ok(()) } else { Err(STOPPED.to_string()) };
+    let alone = picture.is_none();
     let kind = unsafe { if picture.is_some() { AVFileTypeMPEG4 } else { AVFileTypeAppleM4A } }.expect("AVFoundation is loaded");
     let output = Output::create(out, kind)?;
 
@@ -257,7 +262,8 @@ pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()
             let input = output.add(unsafe {
                 AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings_sourceFormatHint(video(), None, hint.as_deref())
             })?;
-            Some((Input::open(&asset, &track, None, None)?, input))
+            let seconds = unsafe { track.timeRange().duration.seconds() }.max(0.001);
+            Some((Input::open(&asset, &track, None, None)?, input, seconds))
         }
         None => None,
     };
@@ -265,7 +271,7 @@ pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()
         Some(path) => {
             let reader = Reader::open(path).map_err(|e| e.to_string())?;
             let format = reader.format();
-            let settings = aac(format.rate, format.channels, if format.channels == 1 { 128_000 } else { 192_000 });
+            let settings = aac(format.rate, format.channels, if format.channels == 1 { 160_000 } else { 256_000 });
             let input = output
                 .add(unsafe { AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(sound(), Some(&settings)) })?;
             Some((reader, Shared(pcm_format(format)?), input))
@@ -276,16 +282,23 @@ pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()
 
     let output = &output;
     std::thread::scope(|threads| {
-        let picture = picture.map(|(source, input)| {
+        let picture = picture.map(|(source, input, seconds)| {
             threads.spawn(move || {
                 let input = input;
-                output.feed(&input.0, || Ok(source.next()?.map(SampleRef::Read)))
+                output.feed(&input.0, || {
+                    let Some(sample) = source.next()? else { return Ok(None) };
+                    let time = unsafe { sample.presentation_time_stamp().seconds() };
+                    if time.is_finite() {
+                        tell(time / seconds)?;
+                    }
+                    Ok(Some(SampleRef::Read(sample)))
+                })
             })
         });
         let mix = mix.map(|(mut reader, description, input)| {
             threads.spawn(move || {
                 let (input, description) = (input, description);
-                let format = reader.format();
+                let (format, frames) = (reader.format(), reader.frames().max(1));
                 let mut frame = 0;
                 output.feed(&input.0, || {
                     let samples = reader.read(frame, 4096).map_err(|e| e.to_string())?;
@@ -294,6 +307,9 @@ pub fn join(picture: Option<&Path>, mix: Option<&Path>, out: &Path) -> Result<()
                     }
                     let sample = pcm_sample(&samples, &description.0, format, frame)?;
                     frame += samples.len() as u64 / format.channels as u64;
+                    if alone {
+                        tell(frame as f64 / frames as f64)?;
+                    }
                     Ok(Some(SampleRef::Made(sample)))
                 })
             })

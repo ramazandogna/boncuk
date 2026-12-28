@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "boncuk-core",
  "boncuk-mac",
@@ -348,6 +348,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
@@ -359,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "cpal",
  "ebur128",
@@ -371,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk-mac"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "block2",
  "boncuk-core",
@@ -392,13 +393,14 @@ dependencies = [
  "objc2-screen-capture-kit",
  "objc2-service-management",
  "objc2-uniform-type-identifiers",
+ "objc2-user-notifications",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "boncuk-win"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "boncuk-core",
  "cpal",
@@ -2852,7 +2854,10 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e"
 dependencies = [
+ "bitflags 2.13.2",
+ "block2",
  "objc2",
+ "objc2-core-location",
  "objc2-foundation",
 ]
 

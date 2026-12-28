@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use boncuk_core::library::Media;
+use boncuk_core::news::News;
 use boncuk_core::phase::Kind;
 use boncuk_core::settings::{CaptionLanguage, write_atomically};
 use boncuk_host::captions::{self, Line};
@@ -20,7 +21,7 @@ use tauri::{Emitter, State};
 
 use crate::app::{App, ClipList, Section, Snapshot, tongue};
 use crate::library::Entry;
-use crate::stage::{ask_stage, on_stage};
+use crate::stage::{ask_person, on_stage};
 
 type Shared<'a> = State<'a, Arc<App>>;
 type Answer<T = ()> = Result<T, String>;
@@ -70,19 +71,30 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         await_file,
         render_guess,
         render,
-        cancel_render,
+        job,
+        move_job,
+        remove_job,
+        place_job,
+        tidy_queue,
+        open_panel,
+        end_hint,
         write_captions,
         position,
         set_position,
         link,
+        read_news,
+        end_setup,
         story,
         end_story,
+        news,
+        open_news,
         permit,
         permit_documents,
         make_default,
         check_update,
         install_update,
         choose_folder,
+        full_screen,
         restart,
         quit
     ]
@@ -207,7 +219,7 @@ fn open(app: Shared, path: PathBuf) {
 
 #[tauri::command(async)]
 fn choose(app: Shared) {
-    if let Some(Some(path)) = ask_stage(&app.handle, |stage| stage.choose_file(false)) {
+    if let Some(path) = ask_person(&app.handle, |stage, reply| stage.choose_file(false, reply)) {
         app.open_player(path);
     }
 }
@@ -320,7 +332,7 @@ fn shrink(app: Shared, path: PathBuf, level: Level) -> Answer<Option<Entry>> {
 /// The file for a new copy. Nothing when the person changed their mind.
 #[tauri::command(async)]
 fn choose_media(app: Shared) -> Answer<Option<Entry>> {
-    let chosen = ask_stage(&app.handle, |stage| stage.choose_file(false)).flatten();
+    let chosen = ask_person(&app.handle, |stage, reply| stage.choose_file(false, reply));
     chosen.map(|path| media_file(app, path)).transpose()
 }
 
@@ -348,11 +360,43 @@ fn render(app: Shared, path: PathBuf, choice: Choice) -> Answer {
     app.start_render(path, choice)
 }
 
-/// Stops the copy that is being written, or puts the last one away.
+/// Stops a job, or lets it go on.
 #[tauri::command(async)]
-fn cancel_render(app: Shared) {
-    app.cancel_render();
-    app.changed();
+fn job(app: Shared, id: u64, on: bool) {
+    if on { app.resume_job(id) } else { app.stop_job(id) }
+}
+
+#[tauri::command(async)]
+fn move_job(app: Shared, id: u64, to: usize) {
+    app.move_job(id, to);
+}
+
+#[tauri::command(async)]
+fn remove_job(app: Shared, id: u64) -> Answer {
+    app.remove_job(id)
+}
+
+#[tauri::command(async)]
+fn place_job(app: Shared, id: u64) {
+    app.place_job(id);
+}
+
+#[tauri::command(async)]
+fn tidy_queue(app: Shared) {
+    app.tidy_queue();
+}
+
+/// The message under the bead was pressed.
+#[tauri::command(async)]
+fn open_panel(app: Shared) {
+    if !app.is_open() {
+        app.toggle_panel();
+    }
+}
+
+#[tauri::command(async)]
+fn end_hint(app: Shared) {
+    on_stage(&app.handle, |stage| stage.end_hint());
 }
 
 #[tauri::command(async)]
@@ -415,13 +459,55 @@ pub const COFFEE: Option<&str> = None;
 
 /// Opens one of our own pages in the browser. Pages cannot open anything else.
 #[tauri::command(async)]
-fn link(name: String) {
+fn link(app: Shared, name: String) {
+    let turkish = crate::app::tongue(&app.settings()).code() == "tr";
     match name.as_str() {
         "author" => system::open_link("https://ramazandogna.com"),
         "coffee" => COFFEE.into_iter().for_each(system::open_link),
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
+        "site" => system::open_link("https://boncuk.ramazandogna.com"),
+        // These are written in Turkish and in English.
+        "counts" if turkish => system::open_link("https://boncuk.ramazandogna.com/tr/sayilar/"),
+        "counts" => system::open_link("https://boncuk.ramazandogna.com/stats/"),
+        "privacy" if turkish => system::open_link("https://boncuk.ramazandogna.com/tr/gizlilik/"),
+        "privacy" => system::open_link("https://boncuk.ramazandogna.com/privacy/"),
+        "changes" => system::open_link("https://github.com/ramazandogna/boncuk/blob/main/CHANGELOG.md"),
+        "problem" => system::open_link("https://github.com/ramazandogna/boncuk/issues/new/choose"),
         _ => {}
     }
+}
+
+#[tauri::command(async)]
+fn news(app: Shared) -> Vec<News> {
+    app.news(true)
+}
+
+#[tauri::command(async)]
+fn open_news(app: Shared, id: String) {
+    if let Some(link) = app.news(false).into_iter().find(|n| n.id == id).and_then(|n| n.link) {
+        system::open_link(&link);
+    }
+}
+
+#[tauri::command(async)]
+fn read_news(app: Shared, id: String) {
+    app.read_news(&id);
+}
+
+/// The person has seen that Boncuk counts, and what it does by itself.
+#[tauri::command(async)]
+fn end_setup(app: Shared) {
+    app.remember("setupSeen", true.into());
+    // It is on from the start, but the system learns of it only now, when it was seen.
+    // A development build must not stay in the list of the system.
+    if !cfg!(debug_assertions)
+        && let Err(e) = system::open_at_login(app.settings().open_at_login)
+    {
+        eprintln!("opening at login: {e}");
+    }
+    app.changed();
+    let app = app.inner().clone();
+    std::thread::spawn(move || app.count());
 }
 
 #[tauri::command(async)]
@@ -482,6 +568,41 @@ fn choose_folder(app: Shared, kind: Kind) -> Answer {
 #[tauri::command(async)]
 fn quit(app: Shared) {
     app.quit();
+}
+
+/// The player fills its display, or goes back to its place.
+#[tauri::command(async)]
+fn full_screen(window: tauri::WebviewWindow, on: bool) -> Answer {
+    #[cfg(target_os = "macos")]
+    {
+        let shown = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if let Some(window) = native(&shown.as_ref().window()) {
+                    boncuk_host::view::fill_display(&window, on);
+                }
+            })
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    window.set_fullscreen(on).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn native(window: &tauri::Window) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    // SAFETY: the pointer is the window itself, which Tauri keeps while it hands it out.
+    unsafe { objc2::rc::Retained::retain(window.ns_window().ok()?.cast()) }
+}
+
+/// Runs on the main thread, as every event of a window does.
+#[allow(unused_variables)]
+pub fn window_focused(window: &tauri::Window, focused: bool) {
+    #[cfg(target_os = "macos")]
+    if window.label() == "player"
+        && let Some(window) = native(window)
+    {
+        boncuk_host::view::keep_in_front(&window, focused);
+    }
 }
 
 pub fn window_closed(window: &tauri::Window) {

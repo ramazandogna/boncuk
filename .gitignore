@@ -30,6 +30,8 @@ dist/
 # Interface sounds are part of the project
 !/design/prototype/s/*.wav
 !/ui/sounds/*.wav
+# So is the film about it
+!/design/film/*.mp4
 
 # System and editor
 .DS_Store

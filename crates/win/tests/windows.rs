@@ -140,8 +140,8 @@ fn a_recording_shows_what_it_should_and_can_be_made_smaller() {
         assert!(!(g > 150 && r < 90 && b < 90), "our own window is in the recording: {r} {g} {b}");
 
         let done = folder.path().join("done.mp4");
-        let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
-        session::finish(&raw, plain(), &done, media::length, join).unwrap();
+        let join = media::join;
+        session::finish(&raw, plain(), &done, media::length, join, &|_| true).unwrap();
         let whole = media::describe(&done).unwrap();
         println!("the finished recording: {whole:?}");
         assert!((whole.seconds - about.seconds).abs() < 0.4, "{whole:?}");
@@ -149,7 +149,7 @@ fn a_recording_shows_what_it_should_and_can_be_made_smaller() {
         // With a voice beside it.
         let (voice, spoken) = (folder.path().join("voice.wav"), folder.path().join("spoken.mp4"));
         tone(&voice, about.seconds);
-        media::join(Some(&picture), Some(&voice), &spoken).unwrap();
+        media::join(Some(&picture), Some(&voice), &spoken, &|_| true).unwrap();
         assert!(media::describe(&spoken).unwrap().has_sound);
         let bars = media::waveform(&spoken, 40).unwrap();
         assert!(bars.len() == 40 && bars[20] > 0.5, "{bars:?}");
@@ -244,8 +244,8 @@ fn a_recording_that_was_cut_off_can_still_be_finished() {
         // As after a crash: the end of the file is missing.
         std::fs::write(&picture, &whole[..whole.len() * 7 / 10]).unwrap();
         let done = folder.path().join("done.mp4");
-        let join = |p: Option<&Path>, m: Option<&Path>, out: &Path| media::join(p, m, out);
-        session::finish(&raw, plain(), &done, media::length, join).unwrap();
+        let join = media::join;
+        session::finish(&raw, plain(), &done, media::length, join, &|_| true).unwrap();
         let about = media::describe(&done).unwrap();
         println!("after a crash: {about:?}");
         assert!(about.seconds > 0.8, "{about:?}");
@@ -258,7 +258,7 @@ fn a_sound_is_written_and_read_again() {
     let wav = folder.path().join("tone.wav");
     tone(&wav, 3.0);
     let m4a = folder.path().join("tone.m4a");
-    media::join(None, Some(&wav), &m4a).unwrap();
+    media::join(None, Some(&wav), &m4a, &|_| true).unwrap();
     let about = media::describe(&m4a).unwrap();
     assert!(about.has_sound && about.width == 0 && (about.seconds - 3.0).abs() < 0.1, "{about:?}");
     let back = folder.path().join("back.wav");

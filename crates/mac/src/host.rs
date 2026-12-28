@@ -124,6 +124,19 @@ impl Host {
         self.fade(1.0);
     }
 
+    /// Shows the page without taking the keys, and gives them back when it had them.
+    pub fn open_quietly(&self) {
+        self.panel.setIgnoresMouseEvents(false);
+        if !self.open.replace(true) && !self.panel.isVisible() {
+            self.panel.setAlphaValue(0.0);
+        }
+        if self.panel.isKeyWindow() {
+            self.panel.orderOut(None);
+        }
+        self.panel.orderFrontRegardless();
+        self.fade(1.0);
+    }
+
     pub fn close(&self) {
         self.open.set(false);
         self.fade(0.0);

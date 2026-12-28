@@ -1,7 +1,8 @@
 //! New versions of Boncuk itself.
 //!
 //! `latest.json` of the newest release on GitHub says what there is. The person is told,
-//! and nothing is downloaded before they ask for it. A download is installed only when it
+//! and Boncuk installs it by itself while nobody is using it, unless they turned that off.
+//! The site has the same file, for when GitHub does not answer. A download is installed only when it
 //! was signed with our own key; `scripts/release.sh` makes both files.
 
 use std::sync::Arc;
@@ -88,15 +89,28 @@ impl App {
     /// Downloads the version that was found, puts it in the place of this one and opens
     /// it. A recording is never interrupted for it.
     pub fn install_update(self: &Arc<Self>) {
-        if self.is_busy() {
+        if self.is_busy() || self.line.has_work() {
             return self.notice("updateBusy", "");
         }
-        if self.render.is_working() {
-            return self.notice("renderBusy", "");
+        if !self.install(|| true) {
+            self.notice("updateBusy", "");
         }
+    }
+
+    /// Installs a new version while nobody is using Boncuk. Returns whether one waits for that.
+    pub fn update_by_itself(self: &Arc<Self>) -> bool {
+        if !self.has_update() {
+            return false;
+        }
+        // Somebody may start to use it during the download. Then it waits for the next time.
+        !self.is_unused() || !self.install(|| self.is_unused())
+    }
+
+    /// Returns `false` only when it was not the time for it any more.
+    fn install(self: &Arc<Self>, still: impl Fn() -> bool) -> bool {
         let update = {
             let mut state = self.update.lock().unwrap();
-            let State::Ready(update) = std::mem::take(&mut *state) else { return };
+            let State::Ready(update) = std::mem::take(&mut *state) else { return true };
             *state = State::Loading(update.version.clone(), 0);
             update
         };
@@ -120,7 +134,7 @@ impl App {
         let result = bytes.map_err(|e| e.to_string()).and_then(|bytes| {
             // Something may have been started while it was downloading. No recording can
             // start any more once this is set.
-            if !self.close_for_update() {
+            if !still() || !self.close_for_update() {
                 return Err(String::new());
             }
             slow.install(bytes).map_err(|e| e.to_string())
@@ -131,10 +145,12 @@ impl App {
                 self.quitting.store(false, Ordering::Relaxed);
                 *self.update.lock().unwrap() = State::Ready(update);
                 self.changed();
-                self.notice(if e.is_empty() { "updateBusy" } else { "updateFailed" }, "");
-                if !e.is_empty() {
-                    eprintln!("the update did not work: {e}");
+                if e.is_empty() {
+                    return false;
                 }
+                eprintln!("the update did not work: {e}");
+                self.notice("updateFailed", "");
+                true
             }
         }
     }
