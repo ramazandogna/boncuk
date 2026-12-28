@@ -72,7 +72,8 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [x] The first start asks for the language
 - [x] Close with a click elsewhere, step back from a full display, a switch for updates
 - [ ] Pictures of the screen in the clipboard (works on the Mac with a marked file; the step for Windows has not run yet)
-- [ ] Pasting with Return (works on Windows; on the Mac it was not tried with the permission)
+- [x] Pasting with Return
+- [ ] Every permission at the first start (the page was tried on the Mac, "Allow all" was not)
 - [ ] A certificate from Apple, so that macOS does not stop the first start
 - [ ] Homebrew
 

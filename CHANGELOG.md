@@ -12,6 +12,7 @@ Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version
 
 - Clipboard: pictures of the screen that you take with the keys of your Mac show up in it too. macOS saves them as files, by default on the desktop, and may ask once whether Boncuk may look there
 - Repaired on the Mac: the bead did not fade over a browser in full screen, or over two apps side by side
+- The first start asks for every permission in one place, now also for pasting and for your pictures of the screen. If you have Boncuk already and one is missing, you see that page once
 - When macOS does not let Boncuk paste yet, Enter only copies. Now a small message under the bead says so every time, and a click on it leads to the permission
 
 ## 0.5.0 (28 December 2026)

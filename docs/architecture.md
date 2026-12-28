@@ -157,6 +157,8 @@ Run on 28 December 2026 on the Mac, after 0.5.0, with a development build:
 | Two apps side by side | Only the arithmetic was tested, not a real display |
 | A file with the mark of a picture of the screen | First in the list after a quarter of a second. A picture without the mark, a video and a file in a folder inside are left alone |
 | A picture taken with the keys of macOS | Not tried |
+| Return with the permission | A long text was in the field of another app. A picture was not tried in an app that takes pictures |
+| The page with every permission | Opens once by itself when something is missing. The folder for pictures of the screen was allowed there; "Allow all" was not tried |
 | Return without the permission | Copied, and the message under the bead says so. It does not take the keys |
 
 **Update from GitHub**, 0.4.1 to 0.5.0, with copies of the released app: three of four starts updated in 4 to 5 seconds. The first one, about a minute after the release, found nothing in 51 seconds; its next start updated.

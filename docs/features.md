@@ -83,7 +83,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Off until it is turned on. macOS may then ask whether Boncuk may read what other apps copied. **1.0**
 - What a password manager marks as secret is not kept. Everything stays on this Mac, as plain files in the app's folder. **1.0**
 - Search by typing. Arrows choose, Return pastes into the app in front, ⌥1 to ⌥9 do the same directly, Space opens a picture, Delete removes. **1.0**
-- On a Mac pasting needs the permission that macOS calls Accessibility. It is asked for at the first Return. Without it the choice is copied, and a small message under the bead says so every time and leads to the permission. **1.0**
+- On a Mac pasting needs the permission that macOS calls Accessibility. It is asked for at the first start, or at the first Return. Without it the choice is copied, and a small message under the bead says so every time and leads to the permission. **1.0**
 - Pictures of the screen that the system takes come in too. Windows copies them by itself. A Mac saves them as files, so Boncuk watches the folder where macOS keeps them, usually the desktop; what was copied last stays on the clipboard. macOS may ask once whether Boncuk may look into that folder, and shows a small preview first: the file is there when that has gone. **1.0**
 - Keeps 25, 50, 100 or 200. Older ones are deleted, not moved to the Trash. **1.0**
 - It has a window of its own. ⌘⇧V on a Mac and Ctrl+Alt+V on Windows, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. The tab in the panel only explains it. **1.0**
