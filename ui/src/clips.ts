@@ -76,7 +76,7 @@ function frame() {
     <header>${icon('search')}<input class="cq" type="text" role="combobox" aria-expanded="true" aria-controls="list" value="${escape(query)}" placeholder="${w('search')}" aria-label="${w('search')}" autocomplete="off" spellcheck="false">
       <div class="seg" role="group"></div></header>
     <div class="cm"></div>
-    <footer>${key('↑↓', 'clipsChoose')}${key('←→', 'clipsSort')}<i></i>${key('⌫', 'clipsRemove')}<span><kbd>␣</kbd>${lower(w('look'))}</span><span class="how"></span></footer></div>`;
+    <footer>${key('↑↓', 'clipsChoose')}${key('←→', 'clipsSort')}<i></i>${key('⌫', 'clipsRemove')}<span><kbd>␣</kbd>${lower(w('look'))}</span><div class="how"></div></footer></div>`;
 }
 
 /** What Enter does: it pastes, or only copies until macOS lets us press ⌘V. */
