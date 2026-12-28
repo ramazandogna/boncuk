@@ -30,6 +30,7 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         snapshot,
         layout,
+        hand,
         set,
         switch,
         ask,
@@ -63,6 +64,7 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         open_clipboard,
         close_clipboard,
         player_file,
+        beside,
         waveform,
         plan,
         shrink,
@@ -112,6 +114,12 @@ fn layout(app: Shared, window: tauri::WebviewWindow, width: f64, height: f64, pa
         true => stage.layout_clips(width, height, panes),
         false => stage.layout(width, height, panes),
     });
+}
+
+/// The pointer is over something that can be pressed, or not any more.
+#[tauri::command(async)]
+fn hand(app: Shared, on: bool) {
+    on_stage(&app.handle, move |stage| stage.set_hand(on));
 }
 
 #[tauri::command(async)]
@@ -215,6 +223,18 @@ fn thumbnail(path: PathBuf, longest: Option<u32>) -> Answer<Response> {
 #[tauri::command(async)]
 fn open(app: Shared, path: PathBuf) {
     app.open_player(path);
+}
+
+/// Opens the next picture of the folder, or the one before. Only this looks into the
+/// folder, because macOS may ask the person about it. `false` when there is no other.
+#[tauri::command(async)]
+fn beside(app: Shared, path: PathBuf, back: bool) -> bool {
+    let next = boncuk_core::library::beside(&path, back).ok().flatten();
+    let found = next.is_some();
+    if let Some(next) = next {
+        app.open_player(next);
+    }
+    found
 }
 
 #[tauri::command(async)]
@@ -467,8 +487,6 @@ fn link(app: Shared, name: String) {
         "project" => system::open_link("https://github.com/ramazandogna/boncuk"),
         "site" => system::open_link("https://boncuk.ramazandogna.com"),
         // These are written in Turkish and in English.
-        "counts" if turkish => system::open_link("https://boncuk.ramazandogna.com/tr/sayilar/"),
-        "counts" => system::open_link("https://boncuk.ramazandogna.com/stats/"),
         "privacy" if turkish => system::open_link("https://boncuk.ramazandogna.com/tr/gizlilik/"),
         "privacy" => system::open_link("https://boncuk.ramazandogna.com/privacy/"),
         "changes" => system::open_link("https://github.com/ramazandogna/boncuk/blob/main/CHANGELOG.md"),
@@ -540,9 +558,9 @@ fn permit_documents(app: Shared) -> Answer {
 
 /// macOS may ask the person once more.
 #[tauri::command(async)]
-fn make_default(app: Shared) -> Answer {
-    app.remember("defaultAsked", true.into());
-    let made = system::open_media_here();
+fn make_default(app: Shared, pictures: bool) -> Answer {
+    app.remember(if pictures { "picturesAsked" } else { "defaultAsked" }, true.into());
+    let made = system::open_here(pictures);
     app.changed();
     made
 }

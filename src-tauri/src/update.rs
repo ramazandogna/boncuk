@@ -1,7 +1,8 @@
 //! New versions of Boncuk itself.
 //!
 //! `latest.json` of the newest release on GitHub says what there is. Boncuk
-//! installs it by itself while nobody is using it, and tells the person when it has to wait.
+//! installs it by itself while nobody is using it, without a question. Whoever turned that
+//! off in the settings finds it at the foot of the panel instead.
 //! The site has the same file, for when GitHub does not answer. A download is installed only when it
 //! was signed with our own key; `scripts/release.sh` makes both files.
 
@@ -107,34 +108,29 @@ impl App {
 
     /// Installs a new version while nobody is using Boncuk. Returns whether one waits for that.
     pub fn update_by_itself(self: &Arc<Self>) -> bool {
-        if !self.has_update() {
+        if !self.has_update() || !self.settings().auto_update {
             return false;
         }
         // Somebody may start to use it during the download. Then it waits for the next time.
         let waits = !self.is_unused() || !self.install(|| self.is_unused());
         if waits {
-            self.tell_waiting();
+            self.start_waiting();
         }
         waits
     }
 
-    /// Says once that a version waits. Pressing the notification opens the panel, which has
-    /// a button for installing it at once.
-    fn tell_waiting(&self) {
+    /// Remembers since when a version waits: a window that was forgotten open does not hold it
+    /// back for ever.
+    fn start_waiting(&self) {
         let version = match &*self.update.lock().unwrap() {
             State::Ready(update) => update.version.clone(),
             _ => return,
         };
-        {
-            let mut waits = self.waits.lock().unwrap();
-            if waits.as_ref().is_some_and(|w| w.version == version) {
-                return;
-            }
-            *waits = Some(Waits { version: version.clone(), since: library::now() });
+        let mut waits = self.waits.lock().unwrap();
+        if waits.as_ref().is_none_or(|w| w.version != version) {
+            eprintln!("Boncuk {version} waits until nobody uses this one");
+            *waits = Some(Waits { version, since: library::now() });
         }
-        let text = tongue(&self.settings()).update_waits();
-        system::notify(&format!("update-{version}"), &format!("Boncuk {version}"), text, None);
-        eprintln!("Boncuk {version} waits until nobody uses this one");
     }
 
     /// Says once that this is a newer version than the last time.

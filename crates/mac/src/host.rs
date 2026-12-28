@@ -5,12 +5,14 @@ use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyClass;
-use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::*;
 use objc2_core_foundation::CGRect;
 use serde::Deserialize;
 
-use crate::view::{Panel, TouchView, rect, reduce_motion};
+use crate::view::{Panel, TouchView, rect};
+
+const FADE: f64 = 0.14;
 
 /// A pane of glass behind a part of the page, in page points.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -121,7 +123,7 @@ impl Host {
         }
         self.panel.makeKeyAndOrderFront(None);
         self.panel.makeFirstResponder(Some(&self.web));
-        self.fade(1.0);
+        self.panel.fade(1.0, FADE);
     }
 
     /// Shows the page without taking the keys, and gives them back when it had them.
@@ -134,12 +136,12 @@ impl Host {
             self.panel.orderOut(None);
         }
         self.panel.orderFrontRegardless();
-        self.fade(1.0);
+        self.panel.fade(1.0, FADE);
     }
 
     pub fn close(&self) {
         self.open.set(false);
-        self.fade(0.0);
+        self.panel.fade(0.0, FADE);
         let panel = self.panel.clone();
         crate::view::after(std::time::Duration::from_millis(150), move || {
             // It may have been opened again in the meantime.
@@ -147,6 +149,13 @@ impl Host {
                 panel.orderOut(None);
             }
         });
+    }
+
+    /// Closes without the fade, so that the app in front has its keys at once.
+    pub fn close_now(&self) {
+        self.open.set(false);
+        self.panel.setAlphaValue(0.0);
+        self.panel.orderOut(None);
     }
 
     /// Hides at once, for the window picker.
@@ -163,7 +172,7 @@ impl Host {
     /// take it.
     pub fn step_back(&self, back: bool) {
         self.panel.setIgnoresMouseEvents(back);
-        self.fade(if back { 0.0 } else { 1.0 });
+        self.panel.fade(if back { 0.0 } else { 1.0 }, FADE);
     }
 
     pub fn page(&self) -> &NSView {
@@ -179,16 +188,5 @@ impl Host {
     pub fn frame(&self) -> CGRect {
         let ((x, y), (width, height)) = (self.corner.get(), self.size.get());
         rect(x, y, width, height)
-    }
-
-    fn fade(&self, to: f64) {
-        if reduce_motion() {
-            return self.panel.setAlphaValue(to);
-        }
-        NSAnimationContext::beginGrouping();
-        NSAnimationContext::currentContext().setDuration(0.14);
-        let moving: Retained<Panel> = unsafe { msg_send![&*self.panel, animator] };
-        moving.setAlphaValue(to);
-        NSAnimationContext::endGrouping();
     }
 }

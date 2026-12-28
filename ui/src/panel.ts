@@ -72,20 +72,23 @@ const SETTINGS: Record<Tab, [section: Section, word: Word]> = {
   screen: ['screenSettings', 'toScreenSettings'], voice: ['voiceSettings', 'toVoiceSettings'], library: ['general', 'toLibrarySettings'], render: ['general', 'toLibrarySettings'], clipboard: ['clipboard', 'toClipboardSettings'],
 };
 
-const footer = () => phase() === 'confirming' ? '' :
-  `<div class="fo"><button data-a="settings" data-v="${SETTINGS[tab][0]}">${icon('settings')}${w(SETTINGS[tab][1])}</button><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>`;
+const footer = (): string => phase() === 'confirming' ? '' :
+  `<div class="fo"><button data-a="settings" data-v="${SETTINGS[tab][0]}">${icon('settings')}${w(SETTINGS[tab][1])}</button><button data-a="coffee">${coffee}${w('coffee')}</button><button data-a="link" data-v="author">Ramazan Doğan</button></div>${newer()}`;
+
+/** A newer Boncuk, for whoever does not want it to come by itself. It stays until it is in. */
+function newer() {
+  const { update } = app;
+  if (!update || (app.settings.autoUpdate && update.loading === null)) return '';
+  return `<div class="up" role="status"><span>${update.loading === null ? w('updateReady', update.version) : w('updateLoading', `${update.loading}`)}</span>${
+    update.loading === null ? `<button class="pl d" data-a="update">${w('updateNow')}</button>` : `<i class="meter"><i style="width:${update.loading}%"></i></i>`}</div>`;
+}
 
 const card = (content: string, name = '') => `${nav()}<div class="p gl sb2 ${name}" data-glass>${content}${footer()}</div>`;
 
-/** A newer Boncuk, or something that it has to say. Both wait under the panel. */
-const news = () => {
-  const { update } = app;
-  if (phase() !== 'idle') return '';
-  if (!update) return app.news ? `<div class="news said gl" data-glass role="status">${logo()}<span><b>${escape(app.news.title)}</b><small>${escape(app.news.text)}</small></span>${
-    app.news.link ? `<button class="pl d" data-a="readNews">${w('newsMore')}</button>` : ''}<button class="ib" data-a="seenNews" aria-label="${w('close')}">${icon('close')}</button></div>` : '';
-  return `<div class="news gl" data-glass role="status">${logo()}<span>${update.loading === null ? w('updateReady', update.version) : w('updateLoading', `${update.loading}`)}</span>${
-    update.loading === null ? `<button class="pl d" data-a="update">${w('updateNow')}</button>` : `<i class="meter"><i style="width:${update.loading}%"></i></i>`}</div>`;
-};
+/** Something that Boncuk has to say, under the panel. */
+const news = () => phase() !== 'idle' || !app.news ? '' :
+  `<div class="news said gl" data-glass role="status">${logo()}<span><b>${escape(app.news.title)}</b><small>${escape(app.news.text)}</small></span>${
+    app.news.link ? `<button class="pl d" data-a="readNews">${w('newsMore')}</button>` : ''}<button class="ib" data-a="seenNews" aria-label="${w('close')}">${icon('close')}</button></div>`;
 
 /** `ctrl+alt+KeyV`, one cap for each key. */
 const caps = (keys: string) => keyNames(keys).map(k => `<kbd>${k}</kbd>`).join('');
@@ -591,7 +594,7 @@ const actions: Record<string, (value: string) => unknown> = {
     render();
   },
   async flipLogin() { sound('tik'); await call('set', { key: 'openAtLogin', value: !app.settings.openAtLogin }); },
-  makeDefault: () => call('make_default').then(refresh),
+  makeDefault: () => call('make_default', { pictures: false }).then(refresh),
   async setUp() {
     if (story !== null) actions.story(String(INTRO));
     await call('end_setup');

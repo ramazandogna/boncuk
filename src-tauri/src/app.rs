@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use boncuk_core::audio::Polish;
 use boncuk_core::clips::{Clip, Clips, Copied, What};
@@ -25,6 +25,7 @@ use boncuk_host::shrink::Plan;
 use boncuk_host::system::{self, Grant, Permission};
 use boncuk_host::view::Desk as Display;
 use boncuk_host::voice::Voice;
+use boncuk_host::watch::{self, Whose};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::plugin::TauriPlugin;
@@ -64,6 +65,9 @@ pub struct App {
     asking: AtomicBool,
     /// The person is in System Settings for a permission.
     aside: AtomicBool,
+    /// When a question of the system was answered. The app that was in front before comes
+    /// back then, and that is not the person going elsewhere.
+    pub(crate) answered: Mutex<Option<Instant>>,
     /// Ending, or making room for a new version. Nothing can be started any more.
     pub(crate) quitting: AtomicBool,
     pub(crate) update: Mutex<update::State>,
@@ -150,6 +154,8 @@ pub struct Snapshot {
     hint: Option<Hint>,
     /// Sound and video open in Boncuk when they are double-clicked.
     is_default: bool,
+    /// Pictures do too.
+    opens_pictures: bool,
     /// The newest announcement, until it was read or put away.
     news: Option<News>,
     /// There is a page where people can buy a coffee.
@@ -165,6 +171,7 @@ struct Permissions {
     camera: Grant,
     documents: Grant,
     notifications: Grant,
+    paste: Grant,
 }
 
 #[derive(Serialize)]
@@ -277,6 +284,7 @@ impl App {
             data,
             asking: AtomicBool::new(false),
             aside: AtomicBool::new(false),
+            answered: Mutex::default(),
             quitting: AtomicBool::new(false),
             update: Mutex::default(),
             looked: AtomicU64::new(0),
@@ -545,7 +553,8 @@ impl App {
             update: self.update.lock().unwrap().view(),
             queue,
             hint: hint.flatten(),
-            is_default: system::opens_media(),
+            is_default: system::opens_here(false),
+            opens_pictures: system::opens_here(true),
             news,
             coffee: crate::commands::COFFEE.is_some(),
             permissions: Permissions {
@@ -554,6 +563,7 @@ impl App {
                 camera: Permission::Camera.state(),
                 documents,
                 notifications,
+                paste: Permission::Paste.state(),
             },
             folders,
         }
@@ -713,27 +723,36 @@ impl App {
         });
     }
 
-    /// The person went on with something else. The panel and the settings step aside,
-    /// but never in the middle of a recording, a question or the story.
-    pub fn clicked_outside(self: &Arc<Self>) {
-        // The way to a permission goes through another app.
-        if self.lock().phase != Phase::Idle
-            || self.asking.load(Ordering::Relaxed)
-            || self.aside.load(Ordering::Relaxed)
-            || self.awaits_file.load(Ordering::Relaxed)
-            || self.asks_setup()
-        {
+    /// The person went on with something else: a click that is not on us, or another app
+    /// that came to the front (`switched`). What is open makes way.
+    pub fn went_elsewhere(self: &Arc<Self>, switched: bool) {
+        // The question of macOS has a window that is not ours.
+        if self.asking.load(Ordering::Relaxed) {
             return;
         }
         let app = self.clone();
         on_stage(&self.handle, move |stage| {
-            if stage.is_story() || stage.is_choosing_file() {
+            let settings = app.handle.get_webview_window("settings");
+            if !(settings.is_some() || stage.has_clips() || stage.is_open()) || stage.is_story() || stage.is_choosing_file() {
                 return;
             }
-            if let Some(settings) = app.handle.get_webview_window("settings") {
+            if switched && app.answered.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+                return;
+            }
+            let whose = if switched { watch::whose_front() } else { Some(watch::whose_under(stage.main_thread())) };
+            let Some(whose) = whose else { return };
+            // The way to a permission goes through there, and back.
+            if whose == Whose::Settings && app.aside.load(Ordering::Relaxed) {
+                return;
+            }
+            if let Some(settings) = settings {
                 let _ = settings.close();
             }
             stage.close_clips();
+            // They fetch the file that the panel waits for.
+            if whose == Whose::Files && app.awaits_file.load(Ordering::Relaxed) {
+                return;
+            }
             app.close_panel();
         });
     }
@@ -760,6 +779,9 @@ impl App {
             }
             app.show_overlays();
             app.changed();
+            // A new version that found Boncuk in use does not wait for hours.
+            std::thread::sleep(Duration::from_secs(20));
+            app.update_by_itself();
         });
     }
 
@@ -973,6 +995,7 @@ impl App {
         self.asking.store(true, Ordering::Relaxed);
         let granted = permission.ask();
         self.asking.store(false, Ordering::Relaxed);
+        *self.answered.lock().unwrap() = Some(Instant::now());
         if granted {
             self.step_aside(false);
         }
@@ -992,12 +1015,19 @@ impl App {
     /// The first question about the screen has its own way to System Settings. A second
     /// window beside it would only confuse.
     fn open_page(self: &Arc<Self>, permission: Permission, before: Grant) {
-        let settled = if permission == Permission::Screen { self.settings().screen_asked } else { before == Grant::Denied };
+        let settled = match permission {
+            Permission::Screen => self.settings().screen_asked,
+            Permission::Paste => self.settings().paste_asked,
+            _ => before == Grant::Denied,
+        };
         if settled {
             permission.open_settings();
         }
         if permission == Permission::Screen {
             self.remember("screenAsked", true.into());
+        }
+        if permission == Permission::Paste {
+            self.remember("pasteAsked", true.into());
         }
     }
 
@@ -1588,7 +1618,8 @@ impl App {
         ClipList { clips: clips.list().iter().map(line).collect(), denied: clipboard::is_denied() }
     }
 
-    /// Copies it again and makes way for the app where it goes.
+    /// Puts it where the person was writing: copies it again, makes way, and pastes. Without
+    /// the permission for that it stays copied, and macOS is asked once.
     pub fn use_clip(self: &Arc<Self>, id: u64) -> Result<(), String> {
         {
             let mut clips = self.clips();
@@ -1601,7 +1632,23 @@ impl App {
         }
         self.sound("sec", 1.0);
         let _ = self.handle.emit("clips", ());
-        on_stage(&self.handle, |stage| stage.close_clips());
+        let pastes = Permission::Paste.granted();
+        ask_stage(&self.handle, move |stage| if pastes { stage.leave_clips() } else { stage.close_clips() });
+        let app = self.clone();
+        std::thread::spawn(move || {
+            if !pastes {
+                if !app.settings().paste_asked {
+                    app.permit(Permission::Paste);
+                }
+                return;
+            }
+            // The app in front needs a moment to get its keys back.
+            std::thread::sleep(Duration::from_millis(90));
+            let done = ask_stage(&app.handle, |stage| boncuk_host::paste::paste(stage.main_thread()));
+            if let Some(Err(e)) = done {
+                eprintln!("it was only copied: {e}");
+            }
+        });
         Ok(())
     }
 

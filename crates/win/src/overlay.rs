@@ -685,6 +685,9 @@ pub fn is_choosing(_: Main) -> bool {
 const PICTURES: &str = "*.png;*.jpg;*.jpeg;*.heic;*.webp;*.gif;*.bmp;*.tif;*.tiff";
 const EVERYTHING: &str = "*.png;*.jpg;*.jpeg;*.heic;*.webp;*.gif;*.bmp;*.tif;*.tiff;*.mp4;*.mov;*.m4v;*.m4a;*.mp3;*.wav";
 
+/// The pages set the pointer themselves here.
+pub fn point(_: Main, _: bool) {}
+
 /// Lets the person choose a picture file.
 pub fn choose_file(_: Main, only_pictures: bool, reply: Reply) {
     let kinds = if only_pictures { PICTURES } else { EVERYTHING };

@@ -81,6 +81,8 @@ pub enum Permission {
     Microphone,
     Camera,
     Notifications,
+    /// Pressing Ctrl+V in the app in front.
+    Paste,
 }
 
 /// What Windows thinks of a permission.
@@ -97,7 +99,7 @@ impl Permission {
     /// Windows does not ask for an app like ours. It has one switch for all of them.
     pub fn state(self) -> Grant {
         let name = match self {
-            Self::Screen => return Grant::Granted,
+            Self::Screen | Self::Paste => return Grant::Granted,
             Self::Microphone => "microphone",
             Self::Camera => "webcam",
             Self::Notifications => return notes_state(),
@@ -123,7 +125,7 @@ impl Permission {
 
     pub fn open_settings(self) {
         open_link(match self {
-            Self::Screen => "ms-settings:privacy",
+            Self::Screen | Self::Paste => "ms-settings:privacy",
             Self::Microphone => "ms-settings:privacy-microphone",
             Self::Camera => "ms-settings:privacy-webcam",
             Self::Notifications => "ms-settings:notifications",
@@ -210,10 +212,14 @@ pub(crate) fn is_dark() -> bool {
 /// What Boncuk offers to open by itself: every sound and video its player can play.
 const MEDIA: [&str; 6] = [".mp4", ".mov", ".m4v", ".m4a", ".mp3", ".wav"];
 
+/// Every picture that its viewer can show.
+const PICTURES: [&str; 6] = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"];
+
 /// Whether all of them open in this app.
-pub fn opens_media() -> bool {
+pub fn opens_here(pictures: bool) -> bool {
     let Ok(us) = std::env::current_exe() else { return false };
-    MEDIA.iter().all(|kind| {
+    let kinds: &[&str] = if pictures { &PICTURES } else { &MEDIA };
+    kinds.iter().all(|kind| {
         let kind = wide(kind);
         let mut name = vec![0u16; 1024];
         let mut length = name.len() as u32;
@@ -227,7 +233,7 @@ pub fn opens_media() -> bool {
 }
 
 /// Only the person can choose this on Windows. This opens the page where they do.
-pub fn open_media_here() -> Result<()> {
+pub fn open_here(_pictures: bool) -> Result<()> {
     open_link("ms-settings:defaultapps");
     Ok(())
 }

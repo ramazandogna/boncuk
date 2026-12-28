@@ -99,6 +99,11 @@ impl Host {
         }
     }
 
+    /// Windows closes without a fade anyway.
+    pub fn close_now(&self) {
+        self.close();
+    }
+
     fn show(&self) {
         let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
         let _ = unsafe { SetWindowPos(self.window, Some(HWND_TOPMOST), 0, 0, 0, 0, how) };

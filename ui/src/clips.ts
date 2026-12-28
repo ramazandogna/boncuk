@@ -76,8 +76,12 @@ function frame() {
     <header>${icon('search')}<input class="cq" type="text" role="combobox" aria-expanded="true" aria-controls="list" value="${escape(query)}" placeholder="${w('search')}" aria-label="${w('search')}" autocomplete="off" spellcheck="false">
       <div class="seg" role="group"></div></header>
     <div class="cm"></div>
-    <footer>${key('↑↓', 'clipsChoose')}${key('←→', 'clipsSort')}<i></i>${key('⌫', 'clipsRemove')}<span><kbd>␣</kbd>${lower(w('look'))}</span><button class="pl d" data-a="use">${w('copy')} <kbd>↩</kbd></button></footer></div>`;
+    <footer>${key('↑↓', 'clipsChoose')}${key('←→', 'clipsSort')}<i></i>${key('⌫', 'clipsRemove')}<span><kbd>␣</kbd>${lower(w('look'))}</span><span class="how"></span></footer></div>`;
 }
+
+/** What Enter does: it pastes, or only copies until macOS lets us press ⌘V. */
+const how = () => app.permissions.paste === 'granted' ? `<button class="pl d" data-a="use">${w('paste')} <kbd>↩</kbd></button>`
+  : `<button class="pl" data-a="permit" title="${w('permitPasteNote')}">${w('permitPaste')}: ${lower(w('allow'))}</button><button class="pl d" data-a="use">${w('copy')} <kbd>↩</kbd></button>`;
 
 let drawn = '';
 function show() {
@@ -86,6 +90,7 @@ function show() {
   page.querySelector('.seg')!.innerHTML = SORTS.map(([value, word]) => `<button data-a="sort" data-v="${value}" aria-pressed="${sort === value}" tabindex="-1">${w(word)}</button>`).join('');
   const body = page.querySelector<HTMLElement>('.cm')!;
   page.querySelector('footer')!.toggleAttribute('inert', !clip);
+  page.querySelector('.how')!.innerHTML = how();
   field().setAttribute('aria-activedescendant', clip ? `c${clip.id}` : '');
   if (!clip) { drawn = ''; body.innerHTML = empty(); return; }
   if (!body.querySelector('.cl')) body.innerHTML = '<div class="cl" id="list" role="listbox"></div><div class="cs"></div>';
@@ -223,6 +228,7 @@ page.addEventListener('click', event => {
   if (a === 'sort') setSort(v as Sort);
   if (a === 'use') void use(chosen);
   if (a === 'on') void turnOn();
+  if (a === 'permit') void call('permit', { name: 'paste' });
   field().focus();
 });
 page.addEventListener('input', () => { query = field().value; chosen = 0; show(); });

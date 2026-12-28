@@ -102,6 +102,14 @@ fn run(app: &Arc<App>, line: &str) -> Option<String> {
             let (x, y): (f64, f64) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
             return ask_stage(&app.handle, move |stage| mouse(stage.main_thread(), kind, x, y));
         }
+        // key <code> <characters>: to the window with the keys, like a real keyboard
+        "key" => {
+            let (code, text) = rest.split_once(' ')?;
+            let (code, text) = (code.parse().ok()?, text.to_owned());
+            return ask_stage(&app.handle, move |stage| key(stage.main_thread(), code, &text));
+        }
+        // Boncuk is not the active app, as after a click elsewhere.
+        "rest" => on_stage(&app.handle, |stage| NSApplication::sharedApplication(stage.main_thread()).deactivate()),
         "windows" => {
             let pages: Vec<_> = app.handle.webview_windows().into_keys().collect();
             let shown = ask_stage(&app.handle, |stage| windows(stage.main_thread()))?;
@@ -163,6 +171,41 @@ fn windows(mtm: objc2::MainThreadMarker) -> String {
         )
     });
     format!("active {front}; {}", list.collect::<Vec<_>>().join("; "))
+}
+
+fn key(mtm: objc2::MainThreadMarker, code: u16, text: &str) -> String {
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(window) = app.keyWindow() else { return "nobody has the keys".into() };
+    // A real keyboard marks its arrows like this.
+    let flags = match text {
+        "down" | "up" => NSEventModifierFlags::NumericPad | NSEventModifierFlags::Function,
+        _ => NSEventModifierFlags::empty(),
+    };
+    let text = NSString::from_str(match text {
+        "down" => "\u{f701}",
+        "up" => "\u{f700}",
+        "enter" => "\r",
+        "escape" => "\u{1b}",
+        other => other,
+    });
+    for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+        let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            kind,
+            NSPoint::new(0.0, 0.0),
+            flags,
+            NSProcessInfo::processInfo().systemUptime(),
+            window.windowNumber(),
+            None,
+            &text,
+            &text,
+            false,
+            code,
+        );
+        if let Some(event) = event {
+            app.postEvent_atStart(&event, false);
+        }
+    }
+    window.class().name().to_string_lossy().into_owned()
 }
 
 /// Sends the event to the window that a real mouse would reach.
