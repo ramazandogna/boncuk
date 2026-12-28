@@ -1,7 +1,7 @@
 //! New versions of Boncuk itself.
 //!
-//! `latest.json` of the newest release on GitHub says what there is. The person is told,
-//! and Boncuk installs it by itself while nobody is using it, unless they turned that off.
+//! `latest.json` of the newest release on GitHub says what there is. Boncuk
+//! installs it by itself while nobody is using it, and tells the person when it has to wait.
 //! The site has the same file, for when GitHub does not answer. A download is installed only when it
 //! was signed with our own key; `scripts/release.sh` makes both files.
 
@@ -10,12 +10,14 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use boncuk_core::settings::write_atomically;
+use boncuk_host::system;
 use serde::Serialize;
 use tauri::Emitter;
 use tauri::async_runtime::block_on;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-use crate::app::App;
+use crate::app::{App, tongue};
+use crate::library;
 
 #[derive(Default)]
 pub enum State {
@@ -24,6 +26,12 @@ pub enum State {
     Ready(Box<Update>),
     /// How much of it has arrived, from 0 to 100.
     Loading(String, u64),
+}
+
+/// A version that could not be installed yet.
+pub struct Waits {
+    version: String,
+    pub since: u64,
 }
 
 /// What the pages show.
@@ -103,7 +111,44 @@ impl App {
             return false;
         }
         // Somebody may start to use it during the download. Then it waits for the next time.
-        !self.is_unused() || !self.install(|| self.is_unused())
+        let waits = !self.is_unused() || !self.install(|| self.is_unused());
+        if waits {
+            self.tell_waiting();
+        }
+        waits
+    }
+
+    /// Says once that a version waits. Pressing the notification opens the panel, which has
+    /// a button for installing it at once.
+    fn tell_waiting(&self) {
+        let version = match &*self.update.lock().unwrap() {
+            State::Ready(update) => update.version.clone(),
+            _ => return,
+        };
+        {
+            let mut waits = self.waits.lock().unwrap();
+            if waits.as_ref().is_some_and(|w| w.version == version) {
+                return;
+            }
+            *waits = Some(Waits { version: version.clone(), since: library::now() });
+        }
+        let text = tongue(&self.settings()).update_waits();
+        system::notify(&format!("update-{version}"), &format!("Boncuk {version}"), text, None);
+        eprintln!("Boncuk {version} waits until nobody uses this one");
+    }
+
+    /// Says once that this is a newer version than the last time.
+    pub fn tell_updated(self: &Arc<Self>) {
+        let settings = self.settings();
+        let version = env!("CARGO_PKG_VERSION");
+        if settings.last_version == version {
+            return;
+        }
+        self.remember("lastVersion", version.into());
+        // Somebody who has just met Boncuk was not updated.
+        if settings.setup_seen {
+            system::notify("updated", &format!("Boncuk {version}"), tongue(&settings).updated(), None);
+        }
     }
 
     /// Returns `false` only when it was not the time for it any more.

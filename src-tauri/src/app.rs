@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -42,6 +42,8 @@ use crate::voice::{Desk, Speaking};
 const DISK_STOP: u64 = 1_000_000_000;
 const DISK_WARN: u64 = 5_000_000_000;
 const DAY: u64 = 24 * 3600;
+/// Between two looks for a new version. A look is one small file.
+const LOOK: u64 = 4 * 3600;
 /// How far one press goes back in a voice take.
 const BACK: u64 = 10 * SECOND;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -65,6 +67,9 @@ pub struct App {
     /// Ending, or making room for a new version. Nothing can be started any more.
     pub(crate) quitting: AtomicBool,
     pub(crate) update: Mutex<update::State>,
+    /// When somebody last looked for a new version. Every start looks.
+    looked: AtomicU64,
+    pub(crate) waits: Mutex<Option<update::Waits>>,
     pub(crate) render: render::Desk,
     pub(crate) line: Line,
     /// The panel waits for a file from Finder, so a click there does not close it.
@@ -274,6 +279,8 @@ impl App {
             aside: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
             update: Mutex::default(),
+            looked: AtomicU64::new(0),
+            waits: Mutex::default(),
             render: render::Desk::default(),
             line: Line::default(),
             awaits_file: AtomicBool::new(false),
@@ -299,13 +306,14 @@ impl App {
         std::thread::spawn({
             let app = app.clone();
             move || {
+                app.tell_updated();
                 app.remember_update();
                 app.start_queue();
                 loop {
                     app.daily();
                     app.count();
                     let waits = app.update_by_itself();
-                    std::thread::sleep(Duration::from_secs(if waits { 600 } else { DAY / 4 }));
+                    std::thread::sleep(Duration::from_secs(if waits { 600 } else { LOOK }));
                 }
             }
         });
@@ -481,12 +489,17 @@ impl App {
     }
 
     /// Nobody would notice if Boncuk was gone for a moment, and nothing would be lost.
+    /// A voice take is on the disk and opens again. A window that was forgotten open counts
+    /// only while it is in front, once a version has waited for a day.
     pub fn is_unused(&self) -> bool {
+        let patient = self.waits.lock().unwrap().as_ref().is_none_or(|w| library::now().saturating_sub(w.since) < DAY);
         let inner = self.lock();
-        let nothing = !inner.phase.is_busy() && !inner.voice.exists() && inner.settings.setup_seen;
+        let nothing = !inner.phase.is_busy() && inner.settings.setup_seen;
         drop(inner);
         let windows = self.handle.webview_windows();
-        let shown = windows.values().any(|w| w.label() != "panel" && w.is_visible().unwrap_or(true));
+        let shown = windows
+            .values()
+            .any(|w| w.label() != "panel" && w.is_visible().unwrap_or(true) && (patient || w.is_focused().unwrap_or(true)));
         nothing && !shown && !self.line.has_work() && !self.is_open()
     }
 
@@ -1665,13 +1678,16 @@ impl App {
     fn daily(self: &Arc<Self>) {
         let settings = self.settings();
         library::throw_away_old(&self.own_folders(), settings.keep_hours);
+        if library::now().saturating_sub(self.looked.load(Ordering::Relaxed)) >= LOOK {
+            self.looked.store(library::now(), Ordering::Relaxed);
+            if let Err(e) = self.look_for_update() {
+                eprintln!("looking for an update: {e}");
+            }
+        }
         if library::now().saturating_sub(settings.last_check) < DAY {
             return;
         }
         self.remember("lastCheck", library::now().into());
-        if let Err(e) = self.look_for_update() {
-            eprintln!("looking for an update: {e}");
-        }
         if !settings.announcements {
             return;
         }
