@@ -60,6 +60,9 @@ mod hand {
             "esc" => VK_ESCAPE,
             "enter" => VK_RETURN,
             "space" => VK_SPACE,
+            "down" => VK_DOWN,
+            "up" => VK_UP,
+            "f11" => VK_F11,
             letter => VIRTUAL_KEY(letter.to_uppercase().as_bytes()[0] as u16),
         }
     }
