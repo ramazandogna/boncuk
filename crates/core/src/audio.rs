@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use ebur128::{Channel, EbuR128, Mode};
 use nnnoiseless::DenoiseState;
 
+use serde::{Deserialize, Serialize};
+
+use crate::queue::STOPPED;
 use crate::settings::{Loudness, Noise};
 use crate::wav::{Format, Reader, Writer};
 
@@ -36,7 +39,8 @@ pub struct Clip {
     pub at: u64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Polish {
     pub noise: Noise,
     pub loudness: Loudness,
@@ -47,8 +51,22 @@ pub struct Polish {
 /// cleaned and levelled. `scratch` is written beside it and removed.
 ///
 /// The result is mono when there is no Mac sound, and stereo otherwise.
-pub fn render(voice: &[Clip], mac: &[Clip], length: u64, polish: Polish, out: &Path) -> io::Result<()> {
+///
+/// `progress` runs from 0 to 1 and answers `false` to stop.
+pub fn render(
+    voice: &[Clip],
+    mac: &[Clip],
+    length: u64,
+    polish: Polish,
+    out: &Path,
+    progress: &dyn Fn(f64) -> bool,
+) -> io::Result<()> {
     let frames = to_frames(length, RATE);
+    // Cleaning takes most of the time.
+    let tell = |from: f64, to: f64, at: u64| {
+        let done = from + (to - from) * at as f64 / frames.max(1) as f64;
+        if progress(done) { Ok(()) } else { Err(io::Error::new(io::ErrorKind::Interrupted, STOPPED)) }
+    };
     let scratch = out.with_extension("scratch");
     let _ = std::fs::remove_file(&scratch);
 
@@ -58,12 +76,14 @@ pub fn render(voice: &[Clip], mac: &[Clip], length: u64, polish: Polish, out: &P
     let mut writer = Writer::create(&scratch, Format { rate: RATE, channels: 1 })?;
     for (start, count) in blocks(frames) {
         writer.write(&clean.run(&voice.read(start, count)?))?;
+        tell(0.0, 0.7, start)?;
     }
     writer.write(&clean.finish(frames as usize))?;
     writer.finish()?;
 
     let mut cleaned = Reader::open(&scratch)?;
     let gain = level(&mut cleaned, polish.loudness)?;
+    tell(0.0, 0.85, frames)?;
 
     let mut mac = Placed::open(mac, 2)?;
     let channels = if mac.is_empty() { 1 } else { 2 };
@@ -78,6 +98,7 @@ pub fn render(voice: &[Clip], mac: &[Clip], length: u64, polish: Polish, out: &P
             mac.as_chunks::<2>().0.iter().zip(&voice).flat_map(|(m, v)| [m[0] + v * gain, m[1] + v * gain]).collect()
         };
         writer.write(&limiter.run(&mixed))?;
+        tell(0.85, 1.0, start)?;
     }
     writer.write(&limiter.finish())?;
     writer.finish()?;
@@ -448,7 +469,7 @@ mod tests {
         fn render(&self, voice: &[Clip], mac: &[Clip], length: u64, polish: Polish) -> Vec<f32> {
             let out = self.path("out.wav");
             let _ = std::fs::remove_file(&out);
-            render(voice, mac, length, polish, &out).unwrap();
+            render(voice, mac, length, polish, &out, &|_| true).unwrap();
             let mut reader = Reader::open(&out).unwrap();
             assert_eq!(reader.frames(), to_frames(length, RATE), "length is exact");
             reader.read(0, usize::MAX >> 1).unwrap()

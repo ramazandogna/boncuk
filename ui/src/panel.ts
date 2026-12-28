@@ -2,7 +2,8 @@ import { call, on, thumbnail, type Area, type Entry, type Keys, type Kind, type 
 import { command, draw, escape, hint, keyed, keyNames, other, ownsKey, press, sound } from './dom';
 import { coffee, eye, icon, logo, type Eye, type Icon } from './icons';
 import { complete, permit, permits, unasked } from './permits';
-import { awaitsFile, hover, progress, renderActions, renderPage, setUp, take as takeFile } from './render';
+import { hintPill, noHint, queueActions, queueCard, setUpQueue, working } from './queue';
+import { awaitsFile, hover, renderActions, renderPage, setUp, take as takeFile } from './render';
 import { clock, decimal, isWord, LANGUAGES, lower, size, speak, w, type Word } from './words';
 
 /** Bars of the waveform for each second. The same number is in the core. */
@@ -293,8 +294,15 @@ function render() {
   // A screen recording has the whole panel, whichever tab was open.
   if (busy('screen')) tab = 'screen';
   if (busy('voice')) tab = 'voice';
+  // After a recording the panel makes way, and only a small message stays.
+  if (app.hint && story === null) {
+    draw(page, hintPill(app));
+    shown = null;
+    return measure();
+  }
+  noHint();
   const content = story !== null ? storyPage(story) : asksSetup() ? setupPage(true) : `<div class="main" role="group" aria-label="Boncuk">${{ screen: screenPage, voice: voicePage, library: libraryPage, render: () => card(renderPage(app, list), 'rn'), clipboard: clipboardPage }[tab]()}</div>`;
-  draw(page, content + (story === null && !asksSetup() ? news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
+  draw(page, content + (story === null && !asksSetup() ? (['idle', 'confirming'].includes(phase()) ? queueCard(app, tab === 'render') : '') + news() : '') + (note ? `<div class="note gl" data-glass role="status">${note}</div>` : ''));
   page.querySelector<HTMLElement>('.wv')?.addEventListener('pointerdown', select);
   glide();
   measure();
@@ -304,7 +312,7 @@ function render() {
 /** While there is a place to drop a file on, a click in Finder does not close the panel. */
 let awaiting = false;
 function tellAwaiting() {
-  const wanted = tab === 'render' && awaitsFile(app);
+  const wanted = tab === 'render' && !app.hint && awaitsFile();
   if (wanted === awaiting) return;
   awaiting = wanted;
   void call('await_file', { on: wanted });
@@ -494,6 +502,7 @@ function record() {
 
 const actions: Record<string, (value: string) => unknown> = {
   ...renderActions,
+  ...queueActions,
   tab(value) {
     if (value === tab) return;
     hush();
@@ -631,22 +640,20 @@ async function loadLibrary() {
 
 export async function start() {
   setUp({ thumb, render, say }, page);
+  setUpQueue(render, page);
   on('changed', () => void refresh());
   on('opened', () => { void refresh(); if (tab === 'library') void loadLibrary(); });
   on('library', () => { if (tab === 'library' || tab === 'render') void loadLibrary(); });
-  on('rendering', progress);
+  on('working', working);
   on('tauri://drag-enter', ({ paths }) => hover(paths.length > 0));
   on('tauri://drag-leave', () => hover(false));
   on('tauri://drag-drop', ({ paths }) => {
     hover(false);
-    // A copy that is being written, or a recording, has the panel for itself.
-    if (!paths.length || phase() !== 'idle' || app.render?.state.name === 'working') return;
-    if (app.render) void call('cancel_render');
+    if (!paths.length || phase() !== 'idle' || app.hint) return;
     if (tab !== 'render') actions.tab('render');
     void takeFile(paths[0]);
   });
   on('record', record);
-  on('finished', () => { tab = 'library'; meter(); void loadLibrary(); });
   on('story', () => { story = INTRO; render(); });
   on('level', level);
   on('head', head => Object.assign(take, { head, selection: null, fresh: null }));

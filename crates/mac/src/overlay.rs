@@ -782,13 +782,18 @@ const CHANGE: &str = r#"<path d="M5 9a7.5 7.5 0 0 1 13.5-1.5M19 15a7.5 7.5 0 0 1
 const GRID: &str = r#"<path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>"#;
 const PLACE: &str = r#"<circle cx="6" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="18" cy="6" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.2"/><circle cx="6" cy="18" r="1.2"/><circle cx="12" cy="18" r="1.2"/><circle cx="18" cy="18" r="1.2"/>"#;
 
+thread_local!(static CHOOSING: Cell<usize> = const { Cell::new(0) });
+
+/// Gets the choice of the person, or nothing when they changed their mind.
+pub type Reply = Box<dyn FnOnce(Option<PathBuf>) + Send>;
+
 /// macOS shows its own window for choosing a file.
-pub fn is_choosing(mtm: MainThreadMarker) -> bool {
-    NSApplication::sharedApplication(mtm).modalWindow().is_some()
+pub fn is_choosing(_: MainThreadMarker) -> bool {
+    CHOOSING.get() > 0
 }
 
 /// Lets the person choose a picture file.
-pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool) -> Option<PathBuf> {
+pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool, reply: Reply) {
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(false);
     panel.setAllowsMultipleSelection(false);
@@ -807,25 +812,24 @@ pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool) -> Option<PathBuf
     let types: Vec<_> =
         names.iter().filter_map(|n| objc2_uniform_type_identifiers::UTType::typeWithIdentifier(&NSString::from_str(n))).collect();
     panel.setAllowedContentTypes(&objc2_foundation::NSArray::from_retained_slice(&types));
-    if !run(mtm, &panel) {
-        return None;
-    }
-    Some(panel.URLs().firstObject()?.path()?.to_string().into())
+    let chosen = panel.clone();
+    show(mtm, &panel, move || Some(chosen.URLs().firstObject()?.path()?.to_string().into()), reply);
 }
 
 /// A folder of the person's choice.
-pub fn choose_folder(mtm: MainThreadMarker, now: &Path, button: &str) -> Option<PathBuf> {
+pub fn choose_folder(mtm: MainThreadMarker, now: &Path, button: &str, reply: Reply) {
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(true);
     panel.setCanChooseFiles(false);
     panel.setCanCreateDirectories(true);
     panel.setPrompt(Some(&NSString::from_str(button)));
     panel.setDirectoryURL(Some(&url(now)));
-    run(mtm, &panel).then(|| Some(panel.URLs().firstObject()?.path()?.to_string().into())).flatten()
+    let chosen = panel.clone();
+    show(mtm, &panel, move || Some(chosen.URLs().firstObject()?.path()?.to_string().into()), reply);
 }
 
 /// Asks where a finished file should go. It starts at the place where the file is now.
-pub fn choose_place(mtm: MainThreadMarker, file: &Path, message: &str, button: &str) -> Option<PathBuf> {
+pub fn choose_place(mtm: MainThreadMarker, file: &Path, message: &str, button: &str, reply: Reply) {
     let panel = NSSavePanel::savePanel(mtm);
     panel.setMessage(Some(&NSString::from_str(message)));
     panel.setPrompt(Some(&NSString::from_str(button)));
@@ -834,16 +838,34 @@ pub fn choose_place(mtm: MainThreadMarker, file: &Path, message: &str, button: &
         panel.setDirectoryURL(Some(&url(folder)));
         panel.setNameFieldStringValue(&NSString::from_str(&name.to_string_lossy()));
     }
-    let extension = file.extension()?.to_string_lossy().into_owned();
+    let extension = file.extension().unwrap_or_default().to_string_lossy().into_owned();
     if let Some(kind) = objc2_uniform_type_identifiers::UTType::typeWithFilenameExtension(&NSString::from_str(&extension)) {
         panel.setAllowedContentTypes(&objc2_foundation::NSArray::from_retained_slice(&[kind]));
     }
-    run(mtm, &panel).then(|| Some(panel.URL()?.path()?.to_string().into())).flatten()
+    let chosen = panel.clone();
+    show(mtm, &panel, move || Some(chosen.URL()?.path()?.to_string().into()), reply);
 }
 
-fn run(mtm: MainThreadMarker, panel: &NSSavePanel) -> bool {
+/// Everything else goes on while the window is open. A modal one held the whole app, and
+/// when it opened on another desktop, Boncuk seemed to be dead.
+fn show(
+    mtm: MainThreadMarker,
+    panel: &NSSavePanel,
+    chosen: impl Fn() -> Option<PathBuf> + 'static,
+    reply: impl FnOnce(Option<PathBuf>) + 'static,
+) {
     panel.setLevel(NSStatusWindowLevel + 4);
+    // On the desktop where the person is, also over an app that fills the display.
+    panel.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace | NSWindowCollectionBehavior::FullScreenAuxiliary);
     #[allow(deprecated)] // The panel needs our app in front to take the keys.
     NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
-    panel.runModal() == NSModalResponseOK
+    CHOOSING.set(CHOOSING.get() + 1);
+    let reply = Cell::new(Some(reply));
+    let done = block2::RcBlock::new(move |answer: NSModalResponse| {
+        if let Some(reply) = reply.take() {
+            CHOOSING.set(CHOOSING.get() - 1);
+            reply(if answer == NSModalResponseOK { chosen() } else { None });
+        }
+    });
+    panel.beginWithCompletionHandler(&done);
 }

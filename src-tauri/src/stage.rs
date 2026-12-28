@@ -21,6 +21,7 @@ use boncuk_host::{bead, overlay, system};
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
 
 use crate::app::{App, Section};
+use crate::queue::Hint;
 
 /// Clear room around the page, for shadows. Also in `ui/src/panel.css`.
 const AROUND: f64 = 24.0;
@@ -41,6 +42,8 @@ pub struct Stage {
     pub bead: Rc<Bead>,
     pub overlays: Rc<Overlays>,
     host: RefCell<Option<Host>>,
+    /// The panel shows only this, and has no keys.
+    hint: RefCell<Option<Hint>>,
     pub picker: RefCell<Option<Rc<Picker>>>,
     /// The clipboard, a window of its own.
     clips: RefCell<Option<Host>>,
@@ -76,6 +79,18 @@ pub fn ask_stage<T: Send + 'static>(handle: &AppHandle, work: impl FnOnce(&Rc<St
         let _ = tx.send(work(stage));
     });
     rx.recv().ok()
+}
+
+/// Lets the person choose in a window of the system, and waits for the answer. The main
+/// thread stays free. There is one such window at a time.
+pub fn ask_person(handle: &AppHandle, work: impl FnOnce(&Rc<Stage>, overlay::Reply) + Send + 'static) -> Option<PathBuf> {
+    let (tx, rx) = mpsc::channel();
+    on_stage(handle, move |stage| {
+        if !stage.is_choosing_file() {
+            work(stage, Box::new(move |path| drop(tx.send(path))));
+        }
+    });
+    rx.recv().ok().flatten()
 }
 
 impl Stage {
@@ -146,6 +161,7 @@ impl Stage {
             bead,
             overlays,
             host: RefCell::default(),
+            hint: RefCell::default(),
             picker: RefCell::default(),
             clips: RefCell::default(),
             desk: Cell::new(desk),
@@ -303,8 +319,9 @@ impl Stage {
         }));
     }
 
+    /// The whole panel, not only a message.
     pub fn is_open(&self) -> bool {
-        self.host.borrow().as_ref().is_some_and(Host::is_open)
+        self.hint.borrow().is_none() && self.host.borrow().as_ref().is_some_and(Host::is_open)
     }
 
     pub fn has_clips(&self) -> bool {
@@ -382,14 +399,47 @@ impl Stage {
         }
     }
 
-    /// The web view is made the first time the panel is opened.
-    pub fn open_panel(&self) {
+    pub fn hint(&self) -> Option<Hint> {
+        self.hint.borrow().clone()
+    }
+
+    /// Shows a message where the panel hangs. An open panel shows the same in its list,
+    /// so it stays, unless the message comes `instead` of it.
+    pub fn show_hint(&self, hint: Hint, instead: bool) {
+        if self.story.get() || (self.is_open() && !instead) || !self.make_panel() {
+            return;
+        }
+        self.overlays.deselect();
+        *self.hint.borrow_mut() = Some(hint);
+        self.settle();
+        if let Some(host) = &*self.host.borrow() {
+            host.open_quietly();
+            self.set_wall(host);
+        }
+    }
+
+    pub fn end_hint(&self) {
+        if self.hint.borrow().is_some() {
+            self.close_panel();
+        }
+    }
+
+    /// The web view is made the first time it is needed.
+    fn make_panel(&self) -> bool {
         if self.host.borrow().is_none() {
             match self.make_host("panel", PANEL + AROUND * 2.0, 480.0) {
                 Ok(host) => *self.host.borrow_mut() = Some(host),
-                Err(e) => return eprintln!("the panel could not be opened: {e}"),
+                Err(e) => eprintln!("the panel could not be opened: {e}"),
             }
         }
+        self.host.borrow().is_some()
+    }
+
+    pub fn open_panel(&self) {
+        if !self.make_panel() {
+            return;
+        }
+        self.hint.take();
         // A display may have changed since the last time.
         self.settle();
         if let Some(host) = &*self.host.borrow() {
@@ -401,6 +451,7 @@ impl Stage {
     }
 
     pub fn close_panel(&self) {
+        self.hint.take();
         self.overlays.deselect();
         if let Some(host) = &*self.host.borrow() {
             host.close();
@@ -479,16 +530,16 @@ impl Stage {
         overlay::is_choosing(self.mtm)
     }
 
-    pub fn choose_file(&self, only_pictures: bool) -> Option<PathBuf> {
-        overlay::choose_file(self.mtm, only_pictures)
+    pub fn choose_file(&self, only_pictures: bool, reply: overlay::Reply) {
+        overlay::choose_file(self.mtm, only_pictures, reply)
     }
 
-    pub fn choose_folder(&self, now: &Path, tongue: Tongue) -> Option<PathBuf> {
-        overlay::choose_folder(self.mtm, now, tongue.choose())
+    pub fn choose_folder(&self, now: &Path, tongue: Tongue, reply: overlay::Reply) {
+        overlay::choose_folder(self.mtm, now, tongue.choose(), reply)
     }
 
-    pub fn choose_place(&self, file: &Path, tongue: Tongue) -> Option<PathBuf> {
-        overlay::choose_place(self.mtm, file, tongue.save_where(), tongue.save())
+    pub fn choose_place(&self, file: &Path, tongue: Tongue, reply: overlay::Reply) {
+        overlay::choose_place(self.mtm, file, tongue.save_where(), tongue.save(), reply)
     }
 
     pub fn main_thread(&self) -> Main {

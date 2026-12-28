@@ -89,11 +89,8 @@ impl App {
     /// Downloads the version that was found, puts it in the place of this one and opens
     /// it. A recording is never interrupted for it.
     pub fn install_update(self: &Arc<Self>) {
-        if self.is_busy() {
+        if self.is_busy() || self.line.has_work() {
             return self.notice("updateBusy", "");
-        }
-        if self.render.is_working() {
-            return self.notice("renderBusy", "");
         }
         if !self.install(|| true) {
             self.notice("updateBusy", "");

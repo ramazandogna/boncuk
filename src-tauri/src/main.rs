@@ -11,6 +11,7 @@ mod app;
 mod commands;
 mod count;
 mod library;
+mod queue;
 mod render;
 mod stage;
 #[cfg(all(debug_assertions, target_os = "macos"))]

@@ -21,7 +21,7 @@ use tauri::{Emitter, State};
 
 use crate::app::{App, ClipList, Section, Snapshot, tongue};
 use crate::library::Entry;
-use crate::stage::{ask_stage, on_stage};
+use crate::stage::{ask_person, on_stage};
 
 type Shared<'a> = State<'a, Arc<App>>;
 type Answer<T = ()> = Result<T, String>;
@@ -71,7 +71,13 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         await_file,
         render_guess,
         render,
-        cancel_render,
+        job,
+        move_job,
+        remove_job,
+        place_job,
+        tidy_queue,
+        open_panel,
+        end_hint,
         write_captions,
         position,
         set_position,
@@ -213,7 +219,7 @@ fn open(app: Shared, path: PathBuf) {
 
 #[tauri::command(async)]
 fn choose(app: Shared) {
-    if let Some(Some(path)) = ask_stage(&app.handle, |stage| stage.choose_file(false)) {
+    if let Some(path) = ask_person(&app.handle, |stage, reply| stage.choose_file(false, reply)) {
         app.open_player(path);
     }
 }
@@ -326,7 +332,7 @@ fn shrink(app: Shared, path: PathBuf, level: Level) -> Answer<Option<Entry>> {
 /// The file for a new copy. Nothing when the person changed their mind.
 #[tauri::command(async)]
 fn choose_media(app: Shared) -> Answer<Option<Entry>> {
-    let chosen = ask_stage(&app.handle, |stage| stage.choose_file(false)).flatten();
+    let chosen = ask_person(&app.handle, |stage, reply| stage.choose_file(false, reply));
     chosen.map(|path| media_file(app, path)).transpose()
 }
 
@@ -354,11 +360,43 @@ fn render(app: Shared, path: PathBuf, choice: Choice) -> Answer {
     app.start_render(path, choice)
 }
 
-/// Stops the copy that is being written, or puts the last one away.
+/// Stops a job, or lets it go on.
 #[tauri::command(async)]
-fn cancel_render(app: Shared) {
-    app.cancel_render();
-    app.changed();
+fn job(app: Shared, id: u64, on: bool) {
+    if on { app.resume_job(id) } else { app.stop_job(id) }
+}
+
+#[tauri::command(async)]
+fn move_job(app: Shared, id: u64, to: usize) {
+    app.move_job(id, to);
+}
+
+#[tauri::command(async)]
+fn remove_job(app: Shared, id: u64) -> Answer {
+    app.remove_job(id)
+}
+
+#[tauri::command(async)]
+fn place_job(app: Shared, id: u64) {
+    app.place_job(id);
+}
+
+#[tauri::command(async)]
+fn tidy_queue(app: Shared) {
+    app.tidy_queue();
+}
+
+/// The message under the bead was pressed.
+#[tauri::command(async)]
+fn open_panel(app: Shared) {
+    if !app.is_open() {
+        app.toggle_panel();
+    }
+}
+
+#[tauri::command(async)]
+fn end_hint(app: Shared) {
+    on_stage(&app.handle, |stage| stage.end_hint());
 }
 
 #[tauri::command(async)]

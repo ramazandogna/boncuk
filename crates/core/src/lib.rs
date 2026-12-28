@@ -8,6 +8,7 @@ pub mod microphone;
 pub mod news;
 pub mod phase;
 pub mod placement;
+pub mod queue;
 pub mod session;
 pub mod settings;
 pub mod ssim;

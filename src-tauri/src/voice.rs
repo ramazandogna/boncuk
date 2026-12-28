@@ -137,13 +137,13 @@ impl Desk {
     /// The take as it is, for listening.
     pub fn preview(&self) -> Result<PathBuf, String> {
         let plain = Polish { noise: Noise::Off, loudness: Loudness::Untouched, soften_plosives: false };
-        self.render(plain, "preview.wav")
+        self.render(plain, "preview.wav", &|_| true)
     }
 
-    pub fn render(&self, polish: Polish, name: &str) -> Result<PathBuf, String> {
+    pub fn render(&self, polish: Polish, name: &str, progress: &dyn Fn(f64) -> bool) -> Result<PathBuf, String> {
         let out = self.folder.join(name);
         let _ = std::fs::remove_file(&out);
-        render(&self.clips(), &[], self.take.length(), polish, &out).map_err(|e| e.to_string())?;
+        render(&self.clips(), &[], self.take.length(), polish, &out, progress).map_err(|e| e.to_string())?;
         Ok(out)
     }
 
