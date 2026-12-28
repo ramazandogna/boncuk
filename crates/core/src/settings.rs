@@ -163,6 +163,8 @@ pub struct Settings {
 
     /// Seconds since 1970 of the last daily check.
     pub last_check: u64,
+    /// The version that ran last. When it is another one, Boncuk was updated.
+    pub last_version: String,
     pub last_announcement: String,
     /// The announcement that was read or put away in the panel.
     pub seen_announcement: String,
@@ -288,6 +290,7 @@ impl Default for Settings {
             picture_spot: None,
             picture: None,
             last_check: 0,
+            last_version: String::new(),
             last_announcement: String::new(),
             seen_announcement: String::new(),
             last_count: 0,
