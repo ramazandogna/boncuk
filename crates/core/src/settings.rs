@@ -143,6 +143,8 @@ pub struct Settings {
     pub clipboard: bool,
     pub clip_limit: u32,
     pub clipboard_shortcut: String,
+    /// Its first shortcut was another one. Who still had that has got the new one.
+    pub clipboard_moved: bool,
 
     pub story_seen: bool,
     /// The page with the choices about updates and counting was shown.
@@ -231,6 +233,9 @@ impl Keys {
     }
 }
 
+/// On Windows it stays: Ctrl+Shift+V pastes there in a terminal.
+const OLD_CLIPBOARD: &str = "ctrl+alt+KeyV";
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -269,7 +274,8 @@ impl Default for Settings {
             screen_asked: false,
             clipboard: false,
             clip_limit: 50,
-            clipboard_shortcut: "ctrl+alt+KeyV".into(),
+            clipboard_shortcut: if cfg!(windows) { OLD_CLIPBOARD } else { "shift+super+KeyV" }.into(),
+            clipboard_moved: true,
             story_seen: false,
             setup_seen: false,
             use_microphone: true,
@@ -296,7 +302,11 @@ impl Settings {
         let Ok(text) = fs::read_to_string(path) else { return Self::default() };
         let Ok(serde_json::Value::Object(saved)) = serde_json::from_str(&text) else { return Self::default() };
         let mut settings = Self::default();
+        let moved = saved.contains_key("clipboardMoved");
         for (key, value) in saved {
+            if key == "clipboardShortcut" && value == OLD_CLIPBOARD && !moved {
+                continue;
+            }
             if let Ok(next) = settings.with(&key, value) {
                 settings = next;
             }
