@@ -8,6 +8,15 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
+## 0.4.0 (28 December 2026)
+
+- Repaired: with "Ask where to save" on, Boncuk could stop at "Preparing the recording" after a recording, and nothing could be clicked. No recording was lost by this. Windows for choosing a file no longer hold the app
+- A queue: every recording and every render joins it the moment it ends or is asked for, the first one first. Each job can be stopped, taken out, or dragged to another place. The queue goes on after a restart
+- When a screen recording ends, the panel makes way and a small message under the bead says that it is in the queue, and later that it is ready
+- "Ask where to save" is now "Offer another place": a button on the finished recording instead of a window that opens by itself
+- On a Mac the clipboard opens with ⌘⇧V. Whoever had chosen other keys keeps them. In some apps ⌘⇧V pastes without formatting; the keys can be changed in Settings, Shortcuts
+- Sound of finished recordings is written with more bits on the Mac: 256 kbps in stereo, 160 in mono
+
 ## 0.3.0 (27 December 2026)
 
 - First start: every permission on one page, with one button for all of them. Then opening sound and video with Boncuk, and starting with the computer, which is on unless you turn it off
