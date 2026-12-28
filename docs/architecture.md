@@ -137,6 +137,17 @@ Run on 26 December 2026, the same way:
 | Start with the bead put away | Records. The menu bar icon hangs the bead again and opens the panel |
 | At rest, panel open | 0.0 to 0.2% CPU |
 
+Run on 28 December 2026, for 0.5.0:
+
+| What | Mac | GitHub's Windows machine, with real keys and clicks |
+|---|---|---|
+| Arrows in the clipboard | Move the choice. Before, none reached the page | Move the choice |
+| Return pastes into the field of another app | Not tried: it needs the permission for Accessibility | The chosen text was in the field |
+| Another app comes to the front | Panel, clipboard and settings close | |
+| A click on another app | Not tried by hand | Panel and clipboard close |
+| The keys after closing | Back in the field of the other app, and they stay there | Back in the field |
+| Another app fills the display | The bead fades, and is itself again afterwards | The same |
+
 **Update, from a server on the same Mac**, 0.1.0 to 0.1.1, with test builds:
 
 | What | Result |

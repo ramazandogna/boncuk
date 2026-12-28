@@ -70,6 +70,8 @@ A box is ticked where the running app was driven and looked at. The rest has uni
 - [ ] Boncuk as the player that opens sound and video (written; it changes the Mac's settings, so it was not tried)
 - [x] One app for Apple silicon and Intel (the Intel half recorded a whole screen through Rosetta; no real Intel Mac was tried)
 - [x] The first start asks for the language
+- [x] Close with a click elsewhere, step back from a full display, a switch for updates
+- [ ] Pasting with Return (works on Windows; on the Mac it was not tried with the permission)
 - [ ] A certificate from Apple, so that macOS does not stop the first start
 - [ ] Homebrew
 
