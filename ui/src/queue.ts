@@ -68,7 +68,7 @@ export function queueCard(next: Snapshot, here: boolean) {
 // The message under the bead
 
 /** How long it stays, in milliseconds. Not while the pointer is on it. */
-const STAYS = { queued: 5000, ready: 8000, failed: 12000 };
+const STAYS = { queued: 5000, ready: 8000, failed: 12000, onlyCopied: 12000 };
 let hinted = '', timer = 0, above = false;
 
 function leave() {
@@ -82,6 +82,8 @@ export function hintPill(next: Snapshot) {
   const key = `${hint.id} ${hint.name}`;
   const fresh = key !== hinted;
   if (fresh) { hinted = key; leave(); }
+  // The whole message is the way to the permission.
+  if (hint.name === 'onlyCopied') return `<div class="hint gl${fresh ? ' new' : ''}" data-glass role="status"><button data-a="permit" data-v="paste"><span class="qi">${icon('clipboard')}</span><span><b>${w('copied')}</b><small>${w('permitPaste')}: <u>${lower(w('allow'))}</u></small></span></button></div>`;
   const file = job?.state.name === 'done' ? job.state.file : null;
   const title = w(hint.name === 'queued' ? 'hintQueued' : hint.name === 'failed' ? 'hintFailed' : job?.kind === 'copy' ? 'hintRendered' : 'hintReady');
   const text = !job ? '' : hint.name === 'ready' && hint.copied ? w('copied') : about(job);

@@ -1608,6 +1608,19 @@ impl App {
         });
     }
 
+    /// macOS saves a picture of the screen as a file and copies nothing. It joins the history,
+    /// and what was copied last stays on the clipboard.
+    #[cfg(target_os = "macos")]
+    pub fn keep_screenshot(&self, path: &Path) {
+        let limit = self.settings().clip_limit as usize;
+        let kept =
+            boncuk_host::screenshots::read(path).and_then(|copied| self.clips().add(copied, limit).map_err(|e| e.to_string()));
+        match kept {
+            Ok(_) => drop(self.handle.emit("clips", ())),
+            Err(e) => eprintln!("the picture of the screen could not be kept: {e}"),
+        }
+    }
+
     pub fn list_clips(&self) -> ClipList {
         let clips = self.clips();
         let line = |clip: &Clip| ClipLine {
@@ -1623,7 +1636,8 @@ impl App {
     }
 
     /// Puts it where the person was writing: copies it again, makes way, and pastes. Without
-    /// the permission for that it stays copied, and macOS is asked once.
+    /// the permission for that it stays copied. macOS is asked once, and afterwards the bead
+    /// says it every time.
     pub fn use_clip(self: &Arc<Self>, id: u64) -> Result<(), String> {
         {
             let mut clips = self.clips();
@@ -1643,6 +1657,8 @@ impl App {
             if !pastes {
                 if !app.settings().paste_asked {
                     app.permit(Permission::Paste);
+                } else {
+                    app.show_hint(Hint { id: 0, name: "onlyCopied", copied: true }, false);
                 }
                 return;
             }

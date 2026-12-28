@@ -381,6 +381,10 @@ impl Panel {
         self.ivars().set(false);
     }
 
+    pub fn accept_keys(&self) {
+        self.ivars().set(true);
+    }
+
     pub fn fade(&self, to: f64, seconds: f64) {
         if reduce_motion() {
             return self.setAlphaValue(to);

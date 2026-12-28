@@ -88,7 +88,7 @@ export interface Snapshot {
   /** What waits to be prepared, in its order, and what was finished last. */
   queue: Job[];
   /** The panel shows only this message under the bead. */
-  hint: { id: number; name: 'queued' | 'ready' | 'failed'; copied: boolean } | null;
+  hint: { id: number; name: 'queued' | 'ready' | 'failed' | 'onlyCopied'; copied: boolean } | null;
   /** The newest announcement, until it was read or put away. */
   news: News | null;
   isDefault: boolean;
