@@ -103,6 +103,7 @@ impl Bead {
                 }
             });
             let panel = Panel::floating(mtm, &view, 2);
+            panel.refuse_keys();
             let colors = [(0x8e, 0x1c, 0x13), (0xc2, 0x2f, 0x22), (0xe2, 0x54, 0x3f)];
             let cord = colors.map(|(r, g, b)| {
                 let layer = CAShapeLayer::new();

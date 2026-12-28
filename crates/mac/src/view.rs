@@ -206,6 +206,12 @@ define_class!(
 
         #[unsafe(method(performKeyEquivalent:))]
         fn key_equivalent(&self, event: &NSEvent) -> bool {
+            // macOS asks the outermost view first, about every arrow and every ⌘ key. Under
+            // a page they belong to the page.
+            let ours = self.window().and_then(|w| w.firstResponder()).is_some_and(|first| std::ptr::eq::<()>((&raw const *first).cast(), (&raw const *self).cast()));
+            if !ours {
+                return unsafe { msg_send![super(self), performKeyEquivalent: event] };
+            }
             self.key(event);
             true
         }
@@ -321,6 +327,7 @@ define_class!(
     // SAFETY: NSPanel may be subclassed, and there are no fields.
     #[unsafe(super(NSPanel, NSWindow))]
     #[thread_kind = MainThreadOnly]
+    #[ivars = Cell<bool>]
     pub struct Panel;
 
     unsafe impl NSObjectProtocol for Panel {}
@@ -329,7 +336,7 @@ define_class!(
         // A window without a title bar refuses keys unless told otherwise.
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key(&self) -> bool {
-            true
+            self.ivars().get()
         }
 
         #[unsafe(method(canBecomeMainWindow))]
@@ -344,7 +351,7 @@ impl Panel {
     pub fn floating(mtm: MainThreadMarker, view: &NSView, level: isize) -> Retained<Self> {
         let panel: Retained<Self> = unsafe {
             msg_send![
-                Self::alloc(mtm),
+                super(Self::alloc(mtm).set_ivars(Cell::new(true))),
                 initWithContentRect: rect(0.0, 0.0, 1.0, 1.0),
                 styleMask: NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
                 backing: NSBackingStoreType::Buffered,
@@ -366,6 +373,12 @@ impl Panel {
         );
         panel.setContentView(Some(view));
         panel
+    }
+
+    /// When a window of ours closes, macOS gives the keys to another one of ours. One that
+    /// has nothing to do with them would take them from the app in front.
+    pub fn refuse_keys(&self) {
+        self.ivars().set(false);
     }
 
     pub fn place(&self, r: CGRect) {
