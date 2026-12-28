@@ -792,6 +792,11 @@ pub fn is_choosing(_: MainThreadMarker) -> bool {
     CHOOSING.get() > 0
 }
 
+/// Shows the hand that says that something can be pressed.
+pub fn point(_: MainThreadMarker, on: bool) {
+    if on { NSCursor::pointingHandCursor() } else { NSCursor::arrowCursor() }.set();
+}
+
 /// Lets the person choose a picture file.
 pub fn choose_file(mtm: MainThreadMarker, only_pictures: bool, reply: Reply) {
     let panel = NSOpenPanel::openPanel(mtm);

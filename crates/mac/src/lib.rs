@@ -10,6 +10,7 @@ pub mod media;
 pub mod menu;
 mod notes;
 pub mod overlay;
+pub mod paste;
 pub mod picker;
 pub mod picture;
 pub mod playback;

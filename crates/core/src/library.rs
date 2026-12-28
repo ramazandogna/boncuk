@@ -31,6 +31,38 @@ pub fn is_expired(created: u64, now: u64, keep: KeepHours) -> bool {
     keep.seconds().is_some_and(|limit| now.saturating_sub(created) >= limit)
 }
 
+/// The next picture in the same folder, or the one before. After the last comes the first.
+pub fn beside(path: &Path, back: bool) -> std::io::Result<Option<PathBuf>> {
+    let Some(folder) = path.parent() else { return Ok(None) };
+    let mut all: Vec<PathBuf> = std::fs::read_dir(folder)?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|p| Media::of(p) == Some(Media::Picture) && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
+        .collect();
+    all.sort_by_cached_key(|p| in_order(&p.file_name().unwrap_or_default().to_string_lossy()));
+    let Some(at) = all.iter().position(|p| p.file_name() == path.file_name()) else { return Ok(None) };
+    let next = (at + if back { all.len() - 1 } else { 1 }) % all.len();
+    Ok((next != at).then(|| all.swap_remove(next)))
+}
+
+/// Picture 2 comes before picture 10, as in Finder.
+fn in_order(name: &str) -> Vec<(u64, String)> {
+    let mut parts = vec![(0u64, String::new())];
+    let mut was_digit = false;
+    for c in name.to_lowercase().chars() {
+        let digit = c.to_digit(10);
+        if digit.is_some() && !was_digit {
+            parts.push((0, String::new()));
+        }
+        was_digit = digit.is_some();
+        let last = parts.last_mut().expect("there is always one");
+        match digit {
+            Some(d) => last.0 = last.0.saturating_mul(10).saturating_add(d as u64),
+            None => last.1.push(c),
+        }
+    }
+    parts
+}
+
 /// `name.ext` in the folder, or `name 2.ext` and so on. Never an existing file.
 pub fn free_path(folder: &Path, name: &str, extension: &str) -> PathBuf {
     let safe: String = name.chars().map(|c| if matches!(c, '/' | ':' | '\0') { '-' } else { c }).collect();
@@ -61,6 +93,23 @@ pub fn move_file(from: &Path, to: &Path) -> crate::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_follow_each_other_like_in_finder() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["Resim 10.png", "resim 2.JPG", "Resim 1.png", "not a picture.txt", ".hidden.png"] {
+            std::fs::write(folder.path().join(name), "").unwrap();
+        }
+        let after = |name: &str, back| {
+            let next = beside(&folder.path().join(name), back).unwrap();
+            next.map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        };
+        assert_eq!(after("Resim 1.png", false).as_deref(), Some("resim 2.JPG"));
+        assert_eq!(after("resim 2.JPG", false).as_deref(), Some("Resim 10.png"));
+        assert_eq!(after("Resim 10.png", false).as_deref(), Some("Resim 1.png"));
+        assert_eq!(after("Resim 1.png", true).as_deref(), Some("Resim 10.png"));
+        assert_eq!(after("gone.png", false), None);
+    }
 
     #[test]
     fn expires_only_after_the_whole_time() {

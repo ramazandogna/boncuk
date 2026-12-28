@@ -18,6 +18,7 @@ on_windows! {
     pub mod media;
     pub mod menu;
     pub mod overlay;
+    pub mod paste;
     pub mod picker;
     pub mod picture;
     pub mod playback;

@@ -121,9 +121,13 @@ pub struct Settings {
     pub start_speed: f64,
     pub caption_language: CaptionLanguage,
 
+    /// A new version is installed without asking. When this is off, the panel offers it.
+    pub auto_update: bool,
     pub announcements: bool,
     /// The person was asked whether sound and video should always open here.
     pub default_asked: bool,
+    /// The same for pictures.
+    pub pictures_asked: bool,
     pub open_shortcut: String,
     pub record_shortcut: String,
     pub keys: Keys,
@@ -138,6 +142,8 @@ pub struct Settings {
     /// macOS has been asked for the Documents folder, and for the screen.
     pub documents_asked: bool,
     pub screen_asked: bool,
+    /// macOS has shown its question about pressing ⌘V for the person.
+    pub paste_asked: bool,
 
     /// Keeps what is copied. Off until the person wants it.
     pub clipboard: bool,
@@ -263,8 +269,10 @@ impl Default for Settings {
             digit_seek: true,
             start_speed: 1.0,
             caption_language: CaptionLanguage::default(),
+            auto_update: true,
             announcements: true,
             default_asked: false,
+            pictures_asked: false,
             open_shortcut: "ctrl+alt+KeyB".into(),
             record_shortcut: "ctrl+alt+KeyR".into(),
             keys: Keys::default(),
@@ -274,6 +282,7 @@ impl Default for Settings {
             places: Vec::new(),
             documents_asked: false,
             screen_asked: false,
+            paste_asked: false,
             clipboard: false,
             clip_limit: 50,
             clipboard_shortcut: if cfg!(windows) { OLD_CLIPBOARD } else { "shift+super+KeyV" }.into(),

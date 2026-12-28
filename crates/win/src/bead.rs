@@ -19,6 +19,8 @@ const NEAR: f64 = 130.0;
 /// It is happy when the pointer comes this near.
 const GUEST: f64 = 84.0;
 const GROW: f64 = 0.55;
+/// What is left of it over an app that fills the display.
+const FAINT: f64 = 0.38;
 /// How far it may be pulled past the length of the cord.
 const STRETCH: f64 = 110.0;
 
@@ -73,11 +75,12 @@ struct Glides {
     joy: Glide,
     lean: Glide,
     close: Glide,
+    strength: Glide,
 }
 
 impl Glides {
-    fn all(&self) -> [&Glide; 5] {
-        [&self.gaze.0, &self.gaze.1, &self.joy, &self.lean, &self.close]
+    fn all(&self) -> [&Glide; 6] {
+        [&self.gaze.0, &self.gaze.1, &self.joy, &self.lean, &self.close, &self.strength]
     }
 
     fn look(&self) -> Look {
@@ -123,6 +126,8 @@ pub struct Bead {
     /// Changes when the breeze is turned on or off, so that old timers do nothing.
     weather: Cell<u32>,
     shown: Cell<bool>,
+    /// Another app fills the display, so what is behind the bead must stay readable.
+    faint: Cell<bool>,
     /// The bead swings, and not only its eye moves.
     swings: Cell<bool>,
     events: Events,
@@ -144,7 +149,7 @@ impl Bead {
                 sheet,
                 glass: RefCell::new(Glass::new(&eye, hang.size, desk.scale)),
                 eye: RefCell::new(eye),
-                glides: RefCell::new(Glides { lean: Glide::at(1.0), ..Glides::default() }),
+                glides: RefCell::new(Glides { lean: Glide::at(1.0), strength: Glide::at(1.0), ..Glides::default() }),
                 desk: Cell::new(desk),
                 swing: RefCell::new(Swing::new(hang)),
                 pull: RefCell::default(),
@@ -160,6 +165,7 @@ impl Bead {
                 follows: Cell::new(true),
                 weather: Cell::default(),
                 shown: Cell::new(true),
+                faint: Cell::default(),
                 swings: Cell::default(),
                 events,
             }
@@ -178,6 +184,7 @@ impl Bead {
     /// Shows a number in the eye before a recording starts, or the pupil again.
     pub fn count(&self, number: Option<u32>) {
         self.counting.set(number.is_some());
+        self.clear_up();
         self.cheer(false);
         let eye = match number {
             Some(number) => number_eye(number),
@@ -279,6 +286,7 @@ impl Bead {
         self.cheer(!pulled && far < GUEST * size.max(0.58) / 0.58);
         if over && !self.over.get() {
             self.over.set(true);
+            self.clear_up();
             let speed = if now - then < 0.1 { (at.x - x) / (now - then).max(0.004) } else { 0.0 };
             self.greet(speed);
         } else if !over && !pulled {
@@ -325,6 +333,7 @@ impl Bead {
 
     fn leave(&self) {
         if self.over.replace(false) {
+            self.clear_up();
             self.glide(|g| g.lean.go(1.0, 0.3));
             self.swing.borrow_mut().goal = self.home.get();
             self.wake();
@@ -365,6 +374,21 @@ impl Bead {
 
     pub fn set_wall(&self, wall: Option<Rect>) {
         self.wall.set(wall.map(|r| Wall { x: r.origin.x, y: r.origin.y, width: r.size.width, height: r.size.height }));
+        self.clear_up();
+    }
+
+    /// Steps back while another app fills the display. The pointer brings it back.
+    pub fn set_faint(&self, faint: bool) {
+        self.faint.set(faint);
+        self.clear_up();
+    }
+
+    fn clear_up(&self) {
+        let quiet = self.faint.get() && !self.over.get() && self.wall.get().is_none() && !self.counting.get();
+        let strength = if quiet { FAINT } else { 1.0 };
+        if self.glides.borrow().strength.to != strength {
+            self.glide(|g| g.strength.go(strength, 0.2));
+        }
     }
 
     /// Moves the bead to another place, swinging there unless motion is reduced.
@@ -526,6 +550,7 @@ impl Bead {
         let mut canvas =
             self.glass.borrow().draw(&self.swing.borrow(), self.glides.borrow().look(), (place.x, place.y));
         canvas.corner.1 += desk.bar;
+        self.sheet.set_strength(self.glides.borrow().strength.now(now()));
         self.sheet.draw(&desk, &canvas);
     }
 }

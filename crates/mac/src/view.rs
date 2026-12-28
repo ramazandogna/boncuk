@@ -381,6 +381,17 @@ impl Panel {
         self.ivars().set(false);
     }
 
+    pub fn fade(&self, to: f64, seconds: f64) {
+        if reduce_motion() {
+            return self.setAlphaValue(to);
+        }
+        NSAnimationContext::beginGrouping();
+        NSAnimationContext::currentContext().setDuration(seconds);
+        let moving: Retained<Self> = unsafe { msg_send![self, animator] };
+        moving.setAlphaValue(to);
+        NSAnimationContext::endGrouping();
+    }
+
     pub fn place(&self, r: CGRect) {
         self.setFrame_display(flip(self.mtm(), r), true);
     }

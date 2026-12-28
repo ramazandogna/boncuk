@@ -331,7 +331,7 @@ fn the_system_answers() {
         println!("{} {:?} h265 {}", system::language(), system::local_time(), boncuk_win::render::has_h265());
         assert!(system::local_time()[0] > 2025);
         assert!(!system::language().is_empty());
-        assert!(!system::opens_media());
+        assert!(!system::opens_here(false));
         let main = Main::new().unwrap();
         for desk in Desk::all(main) {
             println!("{desk:?}");

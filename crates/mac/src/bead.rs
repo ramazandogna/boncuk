@@ -31,6 +31,8 @@ const GUEST: f64 = 84.0;
 /// The eye takes this long to grow, and becomes this much wider.
 const GROW: f64 = 0.55;
 const WIDER: f64 = 1.4;
+/// What is left of it over an app that fills the display.
+const FAINT: f64 = 0.38;
 /// How far it may be pulled past the length of the cord.
 const STRETCH: f64 = 110.0;
 
@@ -83,6 +85,8 @@ pub struct Bead {
     /// Changes when the breeze is turned on or off, so that old timers do nothing.
     weather: Cell<u32>,
     shown: Cell<bool>,
+    /// Another app fills the display, so what is behind the bead must stay readable.
+    faint: Cell<bool>,
     events: Events,
 }
 
@@ -170,6 +174,7 @@ impl Bead {
                 follows: Cell::new(true),
                 weather: Cell::default(),
                 shown: Cell::new(true),
+                faint: Cell::default(),
                 events,
             }
         });
@@ -193,6 +198,7 @@ impl Bead {
     /// Shows a number in the eye before a recording starts, or the pupil again.
     pub fn count(&self, number: Option<u32>) {
         self.counting.set(number.is_some());
+        self.clear_up();
         self.cheer(false);
         match number {
             Some(number) => at_once(|| set_image(&self.eye, &svg(&number_eye(number)), self.desk.get().scale * 1.5)),
@@ -296,6 +302,7 @@ impl Bead {
         }
         if over && !self.over.get() {
             self.over.set(true);
+            self.clear_up();
             let speed = if now - then < 0.1 { (at.x - x) / (now - then).max(0.004) } else { 0.0 };
             self.greet(speed);
         } else if !over && self.pull.borrow().is_none() {
@@ -369,6 +376,7 @@ impl Bead {
             return;
         }
         NSCursor::arrowCursor().set();
+        self.clear_up();
         self.lean(0.3, 1.0);
         self.swing.borrow_mut().goal = self.home.get();
         if reduce_motion() { self.settle() } else { self.wake(false) }
@@ -407,6 +415,21 @@ impl Bead {
 
     pub fn set_wall(&self, wall: Option<CGRect>) {
         self.wall.set(wall);
+        self.clear_up();
+    }
+
+    /// Steps back while another app fills the display. The pointer brings it back.
+    pub fn set_faint(&self, faint: bool) {
+        self.faint.set(faint);
+        self.clear_up();
+    }
+
+    fn clear_up(&self) {
+        let quiet = self.faint.get() && !self.over.get() && self.wall.get().is_none() && !self.counting.get();
+        let strength = if quiet { FAINT } else { 1.0 };
+        if self.panel.alphaValue() != strength {
+            self.panel.fade(strength, 0.2);
+        }
     }
 
     /// Moves the bead to another place, swinging there unless motion is reduced.

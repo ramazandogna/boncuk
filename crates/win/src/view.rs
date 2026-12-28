@@ -287,6 +287,7 @@ pub struct Sheet {
     hwnd: HWND,
     behind: Box<Behind>,
     pulsing: Cell<bool>,
+    strength: Cell<u8>,
 }
 
 impl Sheet {
@@ -305,7 +306,7 @@ impl Sheet {
         };
         // SAFETY: the box stays where it is until the window is destroyed in `drop`.
         unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, &raw const *behind as isize) };
-        Self { hwnd, behind, pulsing: Cell::new(false) }
+        Self { hwnd, behind, pulsing: Cell::new(false), strength: Cell::new(255) }
     }
 
     pub fn id(&self) -> u32 {
@@ -322,6 +323,11 @@ impl Sheet {
         self.show_pixels(x, y, &canvas.pixels);
     }
 
+    /// How much of the next picture is seen, from 0 to 1.
+    pub fn set_strength(&self, strength: f64) {
+        self.strength.set((strength.clamp(0.0, 1.0) * 255.0).round() as u8);
+    }
+
     fn show_pixels(&self, x: i32, y: i32, picture: &Pixmap) {
         let size = SIZE { cx: picture.width() as i32, cy: picture.height() as i32 };
         unsafe {
@@ -333,7 +339,7 @@ impl Sheet {
                 let blend = BLENDFUNCTION {
                     BlendOp: AC_SRC_OVER as u8,
                     BlendFlags: 0,
-                    SourceConstantAlpha: 255,
+                    SourceConstantAlpha: self.strength.get(),
                     AlphaFormat: AC_SRC_ALPHA as u8,
                 };
                 let (at, zero) = (POINT { x, y }, POINT::default());

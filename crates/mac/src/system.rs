@@ -57,6 +57,8 @@ pub enum Permission {
     Microphone,
     Camera,
     Notifications,
+    /// Pressing ⌘V in the app in front.
+    Paste,
 }
 
 /// What macOS thinks of a permission.
@@ -78,6 +80,9 @@ impl Permission {
         if self == Self::Notifications {
             return notes::state();
         }
+        if self == Self::Paste {
+            return Grant::Unasked;
+        }
         let status = |p: Self| unsafe { AVCaptureDevice::authorizationStatusForMediaType(p.media()) };
         if self == Self::Screen || status(self) == AVAuthorizationStatus::NotDetermined { Grant::Unasked } else { Grant::Denied }
     }
@@ -90,6 +95,7 @@ impl Permission {
         match self {
             Self::Screen => CGPreflightScreenCaptureAccess(),
             Self::Notifications => notes::state() == Grant::Granted,
+            Self::Paste => crate::paste::allowed(),
             _ => unsafe { AVCaptureDevice::authorizationStatusForMediaType(self.media()) == AVAuthorizationStatus::Authorized },
         }
     }
@@ -105,6 +111,9 @@ impl Permission {
         }
         if self == Self::Notifications {
             return notes::ask();
+        }
+        if self == Self::Paste {
+            return crate::paste::ask();
         }
         let (tx, rx) = mpsc::channel();
         let done = RcBlock::new(move |granted: Bool| {
@@ -122,6 +131,7 @@ impl Permission {
             Self::Screen => "ScreenCapture",
             Self::Microphone => "Microphone",
             Self::Camera => "Camera",
+            Self::Paste => "Accessibility",
             Self::Notifications => return,
         };
         open_link(&format!("x-apple.systempreferences:com.apple.preference.security?Privacy_{page}"));
@@ -185,22 +195,34 @@ const MEDIA: [&str; 6] = [
     "com.microsoft.waveform-audio",
 ];
 
-fn media_types() -> impl Iterator<Item = Retained<UTType>> {
-    MEDIA.iter().filter_map(|name| UTType::typeWithIdentifier(&NSString::from_str(name)))
+/// Every picture that its viewer can show.
+const PICTURES: [&str; 7] = [
+    "public.png",
+    "public.jpeg",
+    "public.heic",
+    "com.compuserve.gif",
+    "public.tiff",
+    "org.webmproject.webp",
+    "com.microsoft.bmp",
+];
+
+fn types(pictures: bool) -> impl Iterator<Item = Retained<UTType>> {
+    let names: &[&str] = if pictures { &PICTURES } else { &MEDIA };
+    names.iter().filter_map(|name| UTType::typeWithIdentifier(&NSString::from_str(name)))
 }
 
 /// Whether all of them open in this app.
-pub fn opens_media() -> bool {
+pub fn opens_here(pictures: bool) -> bool {
     let us = NSBundle::mainBundle().bundleURL().path();
     let space = NSWorkspace::sharedWorkspace();
-    us.is_some() && media_types().all(|kind| space.URLForApplicationToOpenContentType(&kind).and_then(|app| app.path()) == us)
+    us.is_some() && types(pictures).all(|kind| space.URLForApplicationToOpenContentType(&kind).and_then(|app| app.path()) == us)
 }
 
 /// Makes this app the one that opens them. macOS may ask the person, so this waits.
-pub fn open_media_here() -> Result<()> {
+pub fn open_here(pictures: bool) -> Result<()> {
     let us = NSBundle::mainBundle().bundleURL();
     let space = NSWorkspace::sharedWorkspace();
-    for kind in media_types() {
+    for kind in types(pictures) {
         crate::ffi::wait_up_to(300, |done| {
             space.setDefaultApplicationAtURL_toOpenContentType_completionHandler(&us, &kind, Some(done))
         })?;
