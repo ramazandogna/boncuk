@@ -53,18 +53,24 @@ function Open { @(& $hand windows | Where-Object { $_ -match '^"Boncuk" -?\d+ -?
 & $hand key ctrl alt v
 Start-Sleep 3; Look '7-clipboard'
 if ((Open) -ne 1) { $wrong += 'the clipboard did not open' }
-& $hand key down; & $hand key down; & $hand key up; Start-Sleep 1
+# The recording from before was copied, so it is the first in the list.
+& $hand key down; & $hand key down; & $hand key up; & $hand key down; Start-Sleep 1
 & $hand key enter; Start-Sleep 2; Look '8-pasted'
 $text = if (Test-Path $typed) { [IO.File]::ReadAllText($typed) } else { '' }
 Tell "pasted: '$text'"
 if ($text -ne 'second') { $wrong += "Enter pasted '$text' and not 'second'" }
 if ((Open) -ne 0) { $wrong += 'the clipboard stayed after Enter' }
 
+# The panel and the clipboard take turns.
+& $hand key ctrl alt v; Start-Sleep 2; & $hand key ctrl alt b; Start-Sleep 2; Look '8b-panel'
+if ((Open) -ne 1) { $wrong += 'the clipboard stayed under the panel' }
+& $hand key ctrl alt b; Start-Sleep 2
+
 # A click on another app closes whatever is open.
 foreach ($one in 'v', 'b') {
   & $hand key ctrl alt $one; Start-Sleep 2
   $before = Open
-  & $hand click 200 560; Start-Sleep 2
+  & $hand click 60 650; Start-Sleep 2
   Tell "ctrl alt ${one}: $before open, $(Open) after a click elsewhere"
   if ($before -ne 1 -or (Open) -ne 0) { $wrong += "ctrl alt $one did not open, or a click elsewhere did not close it" }
 }

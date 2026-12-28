@@ -10,5 +10,6 @@ $form.add_KeyDown({ if ($_.KeyCode -eq 'F11') {
   if ($form.FormBorderStyle -eq 'None') { $form.WindowState = 'Normal'; $form.FormBorderStyle = 'Sizable' }
   else { $form.FormBorderStyle = 'None'; $form.WindowState = 'Maximized' }
 } })
-$form.add_Shown({ $form.Activate(); $field.Focus() })
+# Started without a console it would stay hidden too.
+$form.add_Shown({ $form.WindowState = 'Minimized'; $form.WindowState = 'Normal'; $form.Activate(); $field.Focus() })
 [System.Windows.Forms.Application]::Run($form)

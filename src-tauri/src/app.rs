@@ -679,6 +679,8 @@ impl App {
                 stage.close_panel();
                 app.panel_closed();
             } else {
+                // One thing at a time, as the clipboard does with the panel.
+                stage.close_clips();
                 stage.open_panel();
                 app.panel_opened();
             }
