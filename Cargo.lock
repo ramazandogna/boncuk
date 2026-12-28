@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "boncuk-core",
  "boncuk-mac",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cpal",
  "ebur128",
@@ -372,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk-mac"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "block2",
  "boncuk-core",
@@ -400,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "boncuk-win"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "boncuk-core",
  "cpal",

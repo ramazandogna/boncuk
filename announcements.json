@@ -1,5 +1,36 @@
 [
   {
+    "id": "queue",
+    "date": "2026-12-28",
+    "link": "https://boncuk.ramazandogna.com/",
+    "title": {
+      "tr": "Boncuk 0.4: sıra artık boncukta",
+      "en": "Boncuk 0.4 has a queue",
+      "de": "Boncuk 0.4 hat eine Warteschlange",
+      "es": "Boncuk 0.4 tiene una cola",
+      "fr": "Boncuk 0.4 a une file d’attente",
+      "pt": "O Boncuk 0.4 tem uma fila",
+      "ru": "В Boncuk 0.4 есть очередь",
+      "ar": "في Boncuk 0.4 قائمة انتظار",
+      "hi": "Boncuk 0.4 में कतार है",
+      "zh": "Boncuk 0.4 有了队列",
+      "ja": "Boncuk 0.4にキューが付きました",
+      "ko": "Boncuk 0.4에 대기열이 생겼습니다"
+    },
+    "tr": "Kayıt biter bitmez sıraya girer, siz işinize bakarsınız. Kayıttan sonra donma sorunu da çözüldü. Mac’te panonun yeni kısayolu ⌘⇧V.",
+    "en": "A recording joins the queue the moment it ends, and you go on. The freeze after a recording is repaired too. On a Mac the clipboard now opens with ⌘⇧V.",
+    "de": "Eine Aufnahme kommt sofort in die Warteschlange, und Sie machen weiter. Auch das Einfrieren nach einer Aufnahme ist behoben. Auf dem Mac öffnet ⌘⇧V jetzt die Zwischenablage.",
+    "es": "La grabación entra en la cola en cuanto termina y tú sigues con lo tuyo. También se arregló el bloqueo tras grabar. En el Mac, el portapapeles se abre ahora con ⌘⇧V.",
+    "fr": "L’enregistrement rejoint la file dès qu’il se termine, et vous continuez. Le blocage après un enregistrement est aussi corrigé. Sur Mac, le presse-papiers s’ouvre maintenant avec ⌘⇧V.",
+    "pt": "A gravação entra na fila assim que termina, e você continua. O travamento depois de gravar também foi corrigido. No Mac, a área de transferência agora abre com ⌘⇧V.",
+    "ru": "Запись встаёт в очередь сразу после окончания, а вы продолжаете работать. Зависание после записи тоже исправлено. На Mac буфер обмена теперь открывается по ⌘⇧V.",
+    "ar": "ينضم التسجيل إلى القائمة فور انتهائه وتتابع عملك. وتم أيضًا إصلاح التجمد بعد التسجيل. على الماك تُفتح الحافظة الآن بالمفاتيح ⌘⇧V.",
+    "hi": "रिकॉर्डिंग ख़त्म होते ही कतार में लग जाती है और आप काम जारी रखते हैं। रिकॉर्डिंग के बाद अटकने की समस्या भी ठीक हो गई है। Mac पर क्लिपबोर्ड अब ⌘⇧V से खुलता है।",
+    "zh": "录制一结束就进入队列，您可以继续做别的事。录制后卡住的问题也已修复。在 Mac 上，剪贴板现在用 ⌘⇧V 打开。",
+    "ja": "記録は終わるとすぐキューに入り、そのまま作業を続けられます。記録後に固まる問題も直しました。Macではクリップボードが⌘⇧Vで開きます。",
+    "ko": "녹화가 끝나면 바로 대기열에 들어가고, 하던 일을 계속하면 됩니다. 녹화 후 멈추던 문제도 고쳤습니다. Mac에서는 이제 ⌘⇧V로 클립보드를 엽니다."
+  },
+  {
     "id": "windows",
     "date": "2026-12-27",
     "link": "https://boncuk.ramazandogna.com/#install",

@@ -163,7 +163,19 @@ Not tried: an update from a real release on GitHub, and the update by itself on 
 5. AAC sound is copied, unless a rate was chosen or the size is so small that the picture needs the room.
 6. HDR stays HDR in H.265. H.264 has only eight bits, so its copy gets ordinary BT.709 colours, which macOS converts.
 
-The draft lies in Boncuk's own data folder. There is one job at a time; it belongs to the app and not to the page.
+The draft lies in Boncuk's own data folder.
+
+## The queue
+
+`crates/core/src/queue.rs` holds the list and its rules, `src-tauri/src/queue.rs` the one thread that works through it.
+
+- Stopping a screen recording only closes its raw files. The phase is `idle` again at once, and the folder waits as a job. A voice take is moved to `queue/`, so the desk is free for the next one.
+- `queue.json` keeps the order. It is written at every change, not for progress. A recording is found by its folder even without the list.
+- The thread sleeps on a condition variable. It wakes for a new job, for a change in the list and when a recording ends. Nothing polls.
+- Every step tells its progress and gets back whether to go on. "No" removes the draft and leaves the raw files.
+- **No window of the system may be modal.** `runModal` holds the main thread, and every page waits for that thread. This froze 0.3.0 and older after a recording: the window that asked where to save could be on another desktop. On a Mac the windows now answer through a block, on Windows each has a thread of its own.
+
+Tried on 28 December 2026 in the real app on macOS 27.2: five renders of a 4K file, moved with the mouse, stopped, taken out, a recording in between, and closed and opened again in the middle. With the window for choosing a place open, the page got its answer in 92 ms. Recordings of a few seconds were ready 0.1 to 0.2 seconds after they ended.
 
 ## Measurements
 

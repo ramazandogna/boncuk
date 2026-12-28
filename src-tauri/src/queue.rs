@@ -309,10 +309,11 @@ impl App {
             }
             Err(e) => State::Failed { word: if raw { "notFinished" } else { render::word(e) }.into() },
         };
-        let mut copied = false;
+        let (mut copied, mut known) = (false, false);
         let gone = self.with_queue(|inner| {
             inner.current = None;
             let before = inner.clipboard.remove(&job.id);
+            known = raw && before.is_none();
             let gone = inner.queue.get(job.id).is_none();
             // A job that was stopped, or was running when Boncuk ends, keeps its state.
             if gone || stopped {
@@ -345,6 +346,10 @@ impl App {
         self.library_changed();
         if made.is_ok() {
             self.sound("bitti", 1.0);
+        }
+        // It failed before the last start too. The list shows it, and nobody is told again.
+        if made.is_err() && known {
+            return;
         }
         let name = if made.is_err() { "failed" } else { "ready" };
         self.show_hint(Hint { id: job.id, name, copied }, false);

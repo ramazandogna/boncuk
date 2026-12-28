@@ -358,6 +358,21 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn only_the_first_keys_of_the_clipboard_are_replaced() {
+        let file = std::env::temp_dir().join(format!("boncuk-keys-{}.json", std::process::id()));
+        let load = |saved: serde_json::Value| {
+            fs::write(&file, saved.to_string()).unwrap();
+            Settings::load(&file).clipboard_shortcut
+        };
+        let usual = Settings::default().clipboard_shortcut;
+        assert_eq!(load(json!({ "clipboardShortcut": OLD_CLIPBOARD })), usual);
+        assert_eq!(load(json!({ "clipboardShortcut": "ctrl+KeyJ" })), "ctrl+KeyJ");
+        // Chosen again by hand, after the change.
+        assert_eq!(load(json!({ "clipboardShortcut": OLD_CLIPBOARD, "clipboardMoved": true })), OLD_CLIPBOARD);
+        fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
     fn survives_a_round_trip_and_unknown_values() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("deep/settings.json");

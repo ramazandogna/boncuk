@@ -39,6 +39,7 @@ Nazar boncuğu en gözde yere asılır, kötü bakışı üstüne alır. Bu bonc
 | **Ses** | Bir kısmı yeniden söyle, üstüne kaydet, at, geri al. Ham kayıt hiç değişmez. Gürültü temizliği, YouTube ya da anlatım için seviye. |
 | **Kamera ve görsel** | Dört kamera biçimi, dokuz konum, ızgara ve mıknatıs; kayıt sürerken açılıp kapanır. |
 | **Render** | Video ya da ses bırakın; ne kadar küçüleceğini söyleyin ya da çözünürlüğü, H.265 veya H.264'ü, kareyi ve sesi seçin. |
+| **Sıra** | Kayıtlar ve render'lar siz işinize devam ederken arka arkaya hazırlanır. Birini durdurun, çıkarın ya da öne sürükleyin. |
 | **Küçültme** | Yeni dosya kaydedilmeden önce aslıyla karşılaştırılır. |
 | **Pano** | Kopyaladığınız yazı, görsel ve dosyalar her uygulamada tek tuş uzakta. |
 | **Oynatıcı** | Hız, rakamlarla sarma, tam ekran, Mac'te üretilen altyazı (macOS 26). |
@@ -59,7 +60,7 @@ Her birinin ayrıntısı [docs/features.md](docs/features.md) içinde. Ayrıntı
 
 | Tuş | İş |
 |---|---|
-| ⌃⌥B · ⌃⌥R · ⌃⌥V | Her uygulamadan: Boncuk'u aç · başlat ya da durdur · pano |
+| ⌃⌥B · ⌃⌥R · ⌘⇧V | Her uygulamadan: Boncuk'u aç · başlat ya da durdur · pano |
 | ⌘1 … ⌘5 | Ekran, ses, kayıtlar, render, pano |
 | ⌘R · ⌘P · ⌘J | Başlat ya da durdur · duraklat · on saniye geri |
 | ⌘M ⌘S ⌘K ⌘G | Mikrofon, bilgisayarın sesi, kamera, görsel |
