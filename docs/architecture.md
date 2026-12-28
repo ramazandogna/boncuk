@@ -80,6 +80,7 @@ Status: `.github/workflows/windows.yml` runs it on GitHub's Windows machine. The
    - The clipboard history looks at the change count once a second, because macOS tells nobody when something is copied. It is off by default. Measured on the same Mac over 30 seconds: 0.0075% of one core.
    - The gaze is not a timer. It reacts to pointer events, and costs nothing while the pointer rests.
 7. **The network is used for three things:** the update, the announcements file and one mark a day for counting (`src-tauri/src/count.rs`). The mark has the version, the system, the country and the days since the last one. The days let the site tell a new person and a new month without giving anyone a number. On the Mac the country comes from the time zone, because many people keep the region of another country.
+   - Which app is in front comes from the system as well: `NSWorkspace` on the Mac, `SetWinEventHook` for the window in front on Windows. Nothing asks for it.
 8. **Deleting means the Trash.** Clips of the clipboard history are the exception: they are deleted.
 9. **A drag starts in the page and belongs to macOS.** WebKit cannot drag files out, so the page asks and `crates/mac/src/drag.rs` starts the session. When the button was let go in between, macOS gives no session although its header promises one; that case is allowed for.
 10. **A start can be taken back.** Choosing on the screen and the countdown happen in `starting`. Each start has a number, so a countdown that was cancelled cannot start a newer recording.
@@ -123,6 +124,8 @@ What this taught us:
 - Ask AVFoundation for little-endian samples. An AIFF file otherwise keeps its own order and turns into noise.
 - Ask ScreenCaptureKit for all windows, not only those on the screen. With the bead put away Boncuk shows nothing when a recording starts, and an app that shows nothing is missing from the short list, so it cannot be left out of the picture.
 - Commands of the pages run on threads that drive the network. Waiting for the network there is a panic, so looking for an update has a thread of its own.
+- A view under a web view hears of every arrow and every ⌘ key first, through `performKeyEquivalent`. When it says that it took them, the page never gets them. Trying the pages with keys made in JavaScript does not show this; `trial.sh do "key 125 down"` sends real ones through the window.
+- When a window of ours closes, macOS gives the keys to another window of ours that can have them. The bead must refuse them, or the app in front stays without a keyboard.
 - macOS asks again, from time to time, whether an app may record the screen without the system's own window picker. That question is not ours and cannot be turned off.
 
 Run on 26 December 2026, the same way:

@@ -15,11 +15,12 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - It is happy when the pointer comes near: the eye grows wide and bright and the bead hops once. Never while recording. **1.0**
 - Its icon is always in the menu bar, white or black like the others there. A click opens the panel. **1.0**
 - A small button hides the bead. It shows as soon as the eye notices the pointer, and is easy to hit. The menu of the icon hangs the bead again. **1.0**
-- The right button opens a menu on the bead and on the icon: open, clipboard, settings, move, quit. Quitting finishes a recording first. **1.0**
+- The right button opens a menu on the bead and on the icon: open, clipboard, settings, move, sounds off or on, quit. Quitting finishes a recording first. **1.0**
 - Before any recording it counts 3, 2, 1. The countdown can be 5 seconds or none, and Esc backs out. **1.0**
 - While recording, the pupil turns red. Nothing else moves. **1.0**
 - With the bead put away, the menu bar icon hangs it again and opens the panel. **1.0**
-- A click anywhere else closes the panel and the settings, unless something is being recorded or asked. **1.0**
+- A click anywhere else, or another app that comes to the front, closes the panel, the clipboard and the settings, unless something is being recorded or asked. The way to System Settings for a permission does not count, and neither does Finder while the Render tab waits for a file. **1.0**
+- While another app fills the display, the bead fades to a little more than a third. Under the pointer, while the panel is open and while it counts down it is itself again. **1.0**
 
 ## First run
 
@@ -81,7 +82,8 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Keeps the text, pictures and files that you copy, newest first. Pictures are shown. **1.0**
 - Off until it is turned on. macOS may then ask whether Boncuk may read what other apps copied. **1.0**
 - What a password manager marks as secret is not kept. Everything stays on this Mac, as plain files in the app's folder. **1.0**
-- Search by typing. Arrows choose, Return copies and closes, ⌥1 to ⌥9 copy directly, Space opens a picture, Delete removes. **1.0**
+- Search by typing. Arrows choose, Return pastes into the app in front, ⌥1 to ⌥9 do the same directly, Space opens a picture, Delete removes. **1.0**
+- On a Mac pasting needs the permission that macOS calls Accessibility. It is asked for at the first Return. Without it the choice is copied, and the window says so. **1.0**
 - Keeps 25, 50, 100 or 200. Older ones are deleted, not moved to the Trash. **1.0**
 - It has a window of its own. ⌘⇧V on a Mac and Ctrl+Alt+V on Windows, which can be changed, opens it from any app in the middle of the display with the pointer, and closes it again. The tab in the panel only explains it. **1.0**
 - The list is on the left and the chosen clip in full on the right. Left and right switch between all, text, pictures and files. **1.0**
@@ -95,9 +97,9 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Speed from 0.5× to 2× with natural pitch. **1.0**
 - Keys 1 to 9 jump to that tenth of the recording. Left and right move 5 seconds; with Shift, one frame. Up and down change the volume. J and L jump ten seconds, K plays, M mutes. **1.0**
 - Remembers where you stopped. **1.0**
-- Offers once to open every sound and video from now on. Never does it unasked. Finder can take it back. **1.0**
+- Offers once to open every sound and video from now on, and once more for pictures. Never does it unasked. Finder can take it back. **1.0**
 - Captions made on the device in Turkish, English and Japanese. Needs macOS 26; on older versions the button is not shown. **1.0**
-- Pictures: pinch, scroll or buttons to zoom, drag to move, double-click for full screen. **1.0**
+- Pictures: pinch, scroll or buttons to zoom, drag to move, double-click for full screen. Left and right show the next picture of the folder, + and - zoom, 0 fits. macOS may ask once whether Boncuk may look into that folder; it is asked only when somebody wants the next picture. **1.0**
 - Picture in picture and a preview frame on the timeline. **Later**
 
 ## Shrink
@@ -128,7 +130,7 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 
 ## Everywhere
 
-- Everything that can be pressed shows the hand. **1.0**
+- Everything that can be pressed shows the hand and a breath of blue. **1.0**
 
 - Every tab has the same size. The mark slides to the new tab, and only the page moves. **1.0**
 - Every tab leads to its own page in the settings. **1.0**
@@ -136,9 +138,9 @@ Marks: **1.0** ships in the first release. **Later** is agreed but not scheduled
 - Interface in twelve languages: Turkish, English, German, Spanish, French, Portuguese, Russian, Arabic (right to left), Hindi, Chinese, Japanese and Korean. Light and dark, usable with the keyboard and VoiceOver. **1.0**
 - Respects Reduce Motion and Reduce Transparency. **1.0**
 - Interface sounds: off, quiet (default), normal. None plays while recording. **1.0**
-- Looks for an update at every start and every four hours, and installs it by itself while nobody is using Boncuk: nothing is recorded, the queue is empty, and the panel, the player and the settings are closed. After a day only a window in front still holds it back. A notification says when a version waits and when Boncuk was updated. It cannot be turned off. A download must carry the project's signature. **1.0**
+- Looks for an update at every start and every four hours, and installs it by itself while nobody is using Boncuk: nothing is recorded, the queue is empty, and the panel, the player and the settings are closed. After a day only a window in front still holds it back. A notification says when Boncuk was updated, and nothing is asked. It can be turned off; then a line at the foot of the panel offers the new version and cannot be closed. A download must carry the project's signature. **1.0**
 - Announcements come from a file in this repository, once a day. A new one comes as a notification and waits under the panel until it is read or put away. It can be meant for one system, or only for versions below a certain one. They can be turned off. **1.0**
-- Counts its people without knowing them. The sums are public on the site. It cannot be turned off. Settings, About says what is sent and leads to the privacy page. Nothing is sent before the first start is done. **1.0**
+- Counts its people without knowing them. The sums are public on the site. It cannot be turned off. The privacy page says what is sent, and Settings, About leads there. Nothing is sent before the first start is done. **1.0**
 - The Boncuk name sits quietly in the player, the viewer and settings. It is never put on your recordings. **1.0**
 
 ## Not planned

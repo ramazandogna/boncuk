@@ -8,6 +8,18 @@ Boncuk uses [semantic versioning](https://semver.org): `major.minor.patch`.
 
 Each version has a tag `v0.1.0` here on GitHub, and Boncuk shows its own version in Settings, About.
 
+## 0.5.0 (28 December 2026)
+
+- Clipboard: Enter puts what you chose, text or picture, straight into the app where you were writing. On a Mac this needs one permission, called Accessibility; macOS asks at the first Enter, and until then your choice is copied as before
+- Repaired on the Mac: the arrow keys did nothing in the clipboard, and keys with ⌘ did not reach the panel. After the panel or the clipboard closed, the app in front could stay without the keyboard until you clicked in it
+- Whatever you open closes when you go on with something else: a click elsewhere, or another app that comes to the front, closes the panel, the clipboard and the settings. After a permission was refused they used to stay
+- Updates never ask. Whoever does not want them by themselves can turn that off in Settings, About; then a line at the foot of the panel offers the new version, and stays until it is installed. A version that found Boncuk in use is installed soon after you close it, and not hours later
+- While another app fills the display, the bead is only a faint sign of itself, so that you can read what is behind it. It comes back under the pointer
+- Pictures: Boncuk can open them with a double click, as it does sound and video (Settings, Player). The arrows show the next one of the folder, + and - zoom, 0 fits
+- The menu of the right button turns the sounds off and on
+- Everything that can be pressed answers the pointer
+- Settings no longer show the anonymous count. It goes on as before, and [the privacy page](https://boncuk.ramazandogna.com/privacy/) says what it is
+
 ## 0.4.1 (28 December 2026)
 
 - Updates arrive sooner: Boncuk looks at every start and every four hours, not once a day

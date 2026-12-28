@@ -36,6 +36,8 @@ Red means recording or removing. It is never decoration.
 - Panel: 380 wide, 348 high on every tab, 18 padding, 28 corner radius. The tab strip and the settings button together are exactly as wide as the panel.
 - Queue: a card of its own under the panel, one line when closed, open on the Render tab. The ring around the sign of a job is its progress. The sign is also the handle, for the pointer and the arrow keys.
 - Message under the bead: a pill of one title and one line, 5 to 12 seconds, longer while the pointer is on it. It never takes the keys.
+- A new version that waits for a yes: one line at the foot of the panel, under the coffee. The panel is 392 high then.
+- Under the pointer, what can be pressed gets 15% of the blue, and what is blue already gets lighter. Rows get a rounded ground of their own.
 - Record eye: 104. Toggles: 46 in four equal columns. Smallest target: 32.
 - Text: the system font at 15 for controls, 14 for notes, 10 for shortcuts.
 

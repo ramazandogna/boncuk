@@ -41,7 +41,7 @@ You can also [build it yourself](CONTRIBUTING.md#build-and-run).
 | **Render** | Drop a video or a sound, say how small it should be, or choose resolution, H.265 or H.264, frames and sound. |
 | **Queue** | Recordings and renders are prepared one after the other while you go on. Stop one, take it out, or drag it to the front. |
 | **Shrink** | Smaller copies, compared with the original before they are saved. |
-| **Clipboard** | Text, pictures and files that you copied, one key away in any app. |
+| **Clipboard** | Text, pictures and files that you copied, one key away in any app. Enter pastes. |
 | **Player** | Speed, number keys to jump, full screen, captions made on the Mac (macOS 26). |
 | **Private** | No account, and recordings stay on your computer. Once a day Boncuk is counted without your name: version, system, country. [Everyone sees the numbers](https://boncuk.ramazandogna.com/stats/). [Privacy and security](https://boncuk.ramazandogna.com/privacy/). |
 | **Up to date** | A new version installs itself while you are not using Boncuk. You can turn that off too. |
