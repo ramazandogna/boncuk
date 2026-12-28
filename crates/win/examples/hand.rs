@@ -63,6 +63,7 @@ mod hand {
             "down" => VK_DOWN,
             "up" => VK_UP,
             "f11" => VK_F11,
+            "print" => VK_SNAPSHOT,
             letter => VIRTUAL_KEY(letter.to_uppercase().as_bytes()[0] as u16),
         }
     }

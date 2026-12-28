@@ -61,6 +61,12 @@ Tell "pasted: '$text'"
 if ($text -ne 'second') { $wrong += "Enter pasted '$text' and not 'second'" }
 if ((Open) -ne 0) { $wrong += 'the clipboard stayed after Enter' }
 
+# A picture of the screen, the way Windows takes it, is the newest in the list.
+& $hand key alt print; Start-Sleep 3
+$first = (Get-Content "$data/clipboard/clips.json" -Raw | ConvertFrom-Json)[0]
+Tell "after Alt+Print: $($first.kind) $($first.width) x $($first.height)"
+if ($first.kind -ne 'picture') { $wrong += 'a picture of the screen did not come into the clipboard' }
+
 # The panel and the clipboard take turns.
 & $hand key ctrl alt v; Start-Sleep 2; & $hand key ctrl alt b; Start-Sleep 2; Look '8b-panel'
 if ((Open) -ne 1) { $wrong += 'the clipboard stayed under the panel' }
