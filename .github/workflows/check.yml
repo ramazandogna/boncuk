@@ -35,12 +35,15 @@ jobs:
           - { chip: Apple silicon, runner: macos-26 }
           - { chip: Intel, runner: macos-26-intel }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       # The app embeds the pages, so there has to be something to embed.
       - run: mkdir -p ui/dist && echo '<!doctype html>' > ui/dist/index.html
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The same words on both, and the Intel machines are slow.
+      - if: matrix.chip != 'Intel'
+        run: cargo fmt --all --check
+      - if: matrix.chip != 'Intel'
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

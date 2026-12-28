@@ -8,7 +8,8 @@
     "build": "tauri build",
     "ui:dev": "vite ui",
     "ui:build": "tsc -p ui && vite build ui",
-    "check": "tsc -p ui"
+    "check": "tsc -p ui",
+    "release": "scripts/publish.sh"
   },
   "devDependencies": {
     "@tauri-apps/api": "^2.13.0",
