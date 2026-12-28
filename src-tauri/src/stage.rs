@@ -15,8 +15,8 @@ use boncuk_host::host::Host;
 use boncuk_host::menu::MenuIcon;
 use boncuk_host::overlay::{Overlays, Which};
 use boncuk_host::picker::Picker;
-use boncuk_host::view::{Desk, Main, Point, holds, pointer, rect};
-use boncuk_host::watch::{Seen, Watch};
+use boncuk_host::view::{Desk, Main, Point, after, holds, pointer, rect};
+use boncuk_host::watch::{self, Seen, Watch};
 use boncuk_host::{bead, overlay, system};
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
 
@@ -54,6 +54,8 @@ pub struct Stage {
     /// The bead is put away, and only its icon is there.
     tucked: Cell<bool>,
     breeze: Cell<bool>,
+    /// The pointer is over something to press, in the panel or the clipboard.
+    hand: Cell<bool>,
     _watch: Watch,
     /// The display being recorded, where camera and picture belong.
     filmed: Cell<Option<u32>>,
@@ -90,7 +92,9 @@ pub fn ask_person(handle: &AppHandle, work: impl FnOnce(&Rc<Stage>, overlay::Rep
             work(stage, Box::new(move |path| drop(tx.send(path))));
         }
     });
-    rx.recv().ok().flatten()
+    let chosen = rx.recv().ok().flatten();
+    *App::of(handle).answered.lock().unwrap() = Some(std::time::Instant::now());
+    chosen
 }
 
 impl Stage {
@@ -145,8 +149,15 @@ impl Stage {
         overlays.set_spot(Which::Picture, settings.picture_spot);
         let (eye, outside) = (bead.clone(), app.clone());
         let watch = Watch::new(mtm, move |seen| match seen {
-            Seen::Pointer(at) => eye.look(at),
-            Seen::Outside => outside.clicked_outside(),
+            Seen::Pointer(at) => {
+                eye.look(at);
+                STAGE.with_borrow(|s| s.clone()).iter().for_each(|s| s.show_hand());
+            }
+            Seen::Outside => outside.went_elsewhere(false),
+            Seen::Front => {
+                on_stage(&outside.handle, |stage| stage.make_room());
+                outside.went_elsewhere(true);
+            }
         });
         let press = app.clone();
         let icon = MenuIcon::new(
@@ -169,6 +180,7 @@ impl Stage {
             icon,
             tucked: Cell::default(),
             breeze: Cell::default(),
+            hand: Cell::default(),
             _watch: watch,
             filmed: Cell::default(),
             story: Cell::new(story),
@@ -177,6 +189,32 @@ impl Stage {
         stage.apply(settings);
         STAGE.with_borrow_mut(|s| *s = Some(stage));
         Ok(())
+    }
+
+    pub fn set_hand(&self, on: bool) {
+        self.hand.set(on);
+        overlay::point(self.mtm, on);
+    }
+
+    /// Again and again: the app in front sets its own pointer too.
+    fn show_hand(&self) {
+        if self.hand.get() {
+            if self.is_open() || self.has_clips() { overlay::point(self.mtm, true) } else { self.hand.set(false) }
+        }
+    }
+
+    /// The bead steps back while another app fills its display.
+    fn make_room(self: &Rc<Self>) {
+        self.look_around();
+        // A space of its own is still sliding in now.
+        let me = Rc::downgrade(self);
+        after(std::time::Duration::from_millis(900), move || me.upgrade().iter().for_each(|stage| stage.look_around()));
+    }
+
+    fn look_around(&self) {
+        if let Some(covered) = watch::is_covered(self.desk.get().frame) {
+            self.bead.set_faint(covered);
+        }
     }
 
     /// Everything on the main thread that follows a setting.
@@ -207,16 +245,18 @@ impl Stage {
         let app = App::of(&self.handle);
         let (settings, tongue) = (app.settings(), crate::app::tongue(&app.settings()));
         let place = if settings.tucked { tongue.hang() } else { tongue.tuck() };
+        let silent = settings.sounds == Sounds::Off;
         let mut items = vec![
             Some(tongue.open_panel()),
             Some(tongue.clipboard()),
             Some(tongue.settings()),
             None,
             Some(place),
+            Some(if silent { tongue.unmute() } else { tongue.mute() }),
             None,
             Some(tongue.quit()),
         ];
-        if app.has_update() {
+        if app.has_update() && !settings.auto_update {
             items.extend([None, Some(tongue.update())]);
         }
         let chosen = boncuk_host::menu::choose(self.mtm, &items);
@@ -225,9 +265,10 @@ impl Stage {
             Some(1) => app.open_clipboard(),
             Some(2) => app.open_settings(None),
             Some(4) => app.tuck(!settings.tucked),
-            Some(6) => app.quit(),
+            Some(5) => app.remember("sounds", serde_json::json!(if silent { Sounds::default() } else { Sounds::Off })),
+            Some(7) => app.quit(),
             // The settings show how it goes.
-            Some(8) => {
+            Some(9) => {
                 app.open_settings(Some(Section::About));
                 app.install_update();
             }
@@ -350,6 +391,13 @@ impl Stage {
     pub fn close_clips(&self) {
         if let Some(host) = &*self.clips.borrow() {
             host.close();
+        }
+    }
+
+    /// The same at once, for what comes right after it in the app in front.
+    pub fn leave_clips(&self) {
+        if let Some(host) = &*self.clips.borrow() {
+            host.close_now();
         }
     }
 

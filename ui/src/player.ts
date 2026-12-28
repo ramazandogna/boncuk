@@ -35,29 +35,29 @@ function render() {
   const [frame, head, view, over, controls] = ['.mw', '.mh', '.pv', '.over', '.alt'].map(name => page.querySelector<HTMLElement>(name)!);
   frame.classList.toggle('full', full);
   frame.setAttribute('aria-label', file.name);
-  draw(head, `${logo()}<b>${escape(file.name)}</b><span class="iz">Boncuk</span><button class="ib" data-a="close" aria-label="${w('close')}">${icon('close')}</button>`);
+  draw(head, `${logo()}<b>${escape(file.name)}</b><span class="iz">${still && file.width ? `${file.width} × ${file.height}` : 'Boncuk'}</span><button class="ib" data-a="close" aria-label="${w('close')}">${icon('close')}</button>`);
   over.innerHTML = problem ? `<p class="sb" role="alert">${problem}</p>` : kind === 'sound' ? waveform() : '';
   const small = (a: string, name: Icon, label: string, more = '') => `<button class="pl yu" data-a="${a}" ${more} aria-label="${label}" title="${label}">${icon(name)}</button>`;
   const quiet = muted || !volume;
   draw(controls, `${still ? '' : `<div class="line"><svg class="sk" viewBox="0 0 100 34" preserveAspectRatio="none" role="slider" tabindex="0" aria-label="${w('position')}" aria-valuemin="0" aria-valuemax="100"><rect y="14" width="100" height="6" rx="1" fill="var(--hair)"/><rect class="done" y="14" width="0" height="6" rx="1" fill="var(--dolu)"/>${
       app.settings.digitSeek ? Array.from({ length: 9 }, (_, i) => `<rect x="${(i + 1) * 10 - .12}" y="24" width=".24" height="4" fill="var(--mut)"/>`).join('') : ''}</svg><i class="tip" hidden></i></div>`}
     <div class="ct">${still
-      ? `<button class="pl yu" data-a="zoom" data-v="-1" aria-label="${w('zoomOut')}">${icon('minus')}</button><button class="pl pct" data-a="zoom" data-v="0" aria-label="${w('zoomFit')}">%${Math.round(zoom.z * 100)}</button><button class="pl yu" data-a="zoom" data-v="1" aria-label="${w('zoomIn')}">${icon('plus')}</button><span class="bo"></span>`
+      ? `${small('beside', 'left', w('pictureBack'), 'data-v="back"')}${small('beside', 'right', w('pictureOn'), 'data-v="on"')}<button class="pl yu" data-a="zoom" data-v="-1" aria-label="${w('zoomOut')}">${icon('minus')}</button><button class="pl pct" data-a="zoom" data-v="0" aria-label="${w('zoomFit')}">%${Math.round(zoom.z * 100)}</button><button class="pl yu" data-a="zoom" data-v="1" aria-label="${w('zoomIn')}">${icon('plus')}</button><span class="bo"></span>`
       : `<button class="pl d pb" data-a="play" ${keyed(' ')} aria-label="${w(on ? 'pause' : 'play')}">${icon(on ? 'pause' : 'play')}</button>${small('hop', 'back10', w('keysBack'), 'data-v="-10"')}${small('hop', 'on10', w('skipOn'), 'data-v="10"')}<span class="tn"></span><span class="bo"></span>
         ${small('mute', quiet ? 'mute' : 'sound', w(quiet ? 'unmute' : 'mute'))}<input class="vol" type="range" min="0" max="100" value="${quiet ? 0 : Math.round(volume * 100)}" aria-label="${w('volume')}"><button class="pl" data-a="speed" aria-label="${w('speed')}" title="${w('speed')}">${speedName(speed)}</button>`}
       ${app.captions && !still ? `<button class="pl" data-a="captions" aria-pressed="${captions.on}" title="${w('captions')}">${icon('captions')}${captions.state ? w(captions.state === 'working' ? 'writingCaptions' : 'noSpeech') : `<span class="tx">${w('captions')}</span>`}</button>` : ''}
       <button class="pl" data-a="shrink" aria-expanded="${shrink.open}" title="${w('shrink')}">${icon('shrink')}<span class="tx">${w('shrink')}</span></button>
       <button class="pl" data-a="copy" ${keyed('⌘+c')} title="${w('copy')}">${icon('copy')}<span class="tx">${w('copy')} ${hint('⌘+c')}</span></button>
       ${kind === 'sound' ? '' : small('full', full ? 'unfull' : 'full', w(full ? 'leaveFullscreen' : 'fullscreen'))}</div>
-    ${shrink.open ? shrinkCard() : ''}${asks() ? `<div class="asks"><span>${w('defaultAsk')}</span><button class="pl" data-a="later">${w('notNow')}</button><button class="pl d" data-a="default">${w('defaultMake')}</button></div>` : ''}`);
+    ${shrink.open ? shrinkCard() : ''}${asks() ? `<div class="asks"><span>${w(still ? 'pictureAsk' : 'defaultAsk')}</span><button class="pl" data-a="later">${w('notNow')}</button><button class="pl d" data-a="default">${w('defaultMake')}</button></div>` : ''}`);
   const shown = picture ?? (kind === 'video' ? media : null);
   view.querySelectorAll(':scope > :is(img, video)').forEach(old => { if (old !== shown) old.remove(); });
   if (shown && shown.parentElement !== view) view.prepend(shown);
   move();
 }
 
-/** Asked once, the first time that a sound or a video is open. */
-const asks = () => !full && file.media !== 'picture' && !app.settings.defaultAsked && !app.isDefault;
+/** Asked once for sound and video, and once for pictures. */
+const asks = () => !full && (file.media === 'picture' ? !app.settings.picturesAsked && !app.opensPictures : !app.settings.defaultAsked && !app.isDefault);
 
 function shrinkCard() {
   const names = [w(file.media === 'sound' ? 'sameSound' : 'same'), w('close_'), w('share')];
@@ -152,6 +152,13 @@ function hop(by: number) {
   wake();
 }
 
+/** The next picture of the folder, or the one before. A little nudge says there is none. */
+async function beside(back: boolean) {
+  const { path } = file;
+  if (await call<boolean>('beside', { path, back }) || file.path !== path) return;
+  picture?.animate([{ translate: '0' }, { translate: `${back ? 10 : -10}px` }, { translate: '0' }], { duration: 220, easing: 'ease-out' });
+}
+
 function setVolume(next: number, silent = false) {
   volume = Math.min(1, Math.max(0, next));
   muted = silent;
@@ -229,8 +236,9 @@ const actions: Record<string, (value: string) => unknown> = {
   hop: value => hop(+value),
   mute() { setVolume(volume || 1, !!volume && !muted); render(); },
   copy: () => call('copy', { path: file.path }),
-  default: () => call('make_default'),
-  later: () => call('set', { key: 'defaultAsked', value: true }),
+  default: () => call('make_default', { pictures: file.media === 'picture' }),
+  later: () => call('set', { key: file.media === 'picture' ? 'picturesAsked' : 'defaultAsked', value: true }),
+  beside: value => beside(value === 'back'),
   zoom(value) { setZoom(+value ? zoom.z * (+value > 0 ? 1.5 : 1 / 1.5) : 1); sound('tik'); },
   async captions() {
     sound('sec');
@@ -339,6 +347,14 @@ addEventListener('keydown', event => {
   if (event.altKey || other(event) || ownsKey(event)) return;
   if (press(page, event.key, command(event))) return event.preventDefault();
   if (key === 'f' && !command(event) && file.media !== 'sound') { event.preventDefault(); return void setFull(!full); }
+  if (picture && !command(event)) {
+    if (key === 'arrowright' || key === 'arrowleft') void beside(key === 'arrowleft');
+    else if (key === '+' || key === '=') setZoom(zoom.z * 1.5);
+    else if (key === '-') setZoom(zoom.z / 1.5);
+    else if (key === '0') setZoom(1);
+    else return;
+    return event.preventDefault();
+  }
   if (!media || command(event)) return;
   if (app.settings.digitSeek && /^[0-9]$/.test(event.key)) seek(length() * +event.key / 10);
   else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {

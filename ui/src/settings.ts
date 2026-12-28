@@ -91,7 +91,7 @@ const pages: Record<Section, () => string> = {
     + choose('sounds', w('sounds'), named([['off', 'off'], ['quiet', 'soundQuiet'], ['normal', 'soundNormal']]))
     + choose('language', w('language'), [['system', w('languageSystem')], ...LANGUAGES])
     + toggle('openAtLogin', w('openAtLogin'))
-    + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}`,
+    + `<h4>${w('permissions')}</h4><small>${w('permitManage')}</small>${permits(app)}${onWindows ? '' : permits(app, 'paste')}`,
   beadSection: () => pick('tucked', w('whereShown'), [[false, w('onScreen')], [true, w('inMenu')]], w('inMenuNote'))
     + pick('place', w('place'), (onWindows ? [['left', w('shortLeft')], ['right', w('shortRight')]] : [['left', w('shortLeft')], ['notch', w('shortNotch')], ['right', w('shortRight')]]), app.notch || onWindows ? '' : w('noNotch'))
     + pick('beadSize', w('size'), [['small', w('sizeSmall')], ['normal', w('sizeNormal')], ['large', w('sizeLarge')]])
@@ -107,12 +107,14 @@ const pages: Record<Section, () => string> = {
     + countdown() + toggle('softenPlosives', w('plosives'), w('plosivesNote')),
   player: () => `<div class="st"><span>${w('defaultOpen')}<small>${w('defaultNote')}</small></span>${app.isDefault
     ? `<span class="ok">${icon('check')}</span>` : `<button class="pl" data-a="default">${w('defaultMake')}</button>`}</div>`
+    + `<div class="st"><span>${w('pictureOpen')}</span>${app.opensPictures ? `<span class="ok">${icon('check')}</span>` : `<button class="pl" data-a="default" data-v="pictures">${w('defaultMake')}</button>`}</div>`
     + toggle('digitSeek', w('digits'), w('digitsNote'))
     + choose('startSpeed', w('startSpeed'), [.5, 1, 1.25, 1.5, 2].map((s): Choice => [s, speedName(s)]))
     + (app.captions ? choose('captionLanguage', w('captionLanguage'), named([['tr', 'turkish'], ['en', 'english'], ['ja', 'japanese']]), w('captionNote')) : ''),
   clipboard: () => toggle('clipboard', w('clipsKeep'), w('clipsText'))
     + pick('clipLimit', w('clipLimit'), [25, 50, 100, 200].map((n): Choice => [n, `${n}`]), w('clipLimitNote'))
     + line('clipboardShortcut', 'keysClipboard', keysName(app.settings.clipboardShortcut)) + warning()
+    + (onWindows ? '' : permits(app, 'paste'))
     + `<div class="st"><span>${w('clipsClear')}<small>${w('clipsClearNote')}</small></span><button class="pl" data-a="clear">${w('throwAway')}</button></div>`,
   shortcuts: () => {
     const fixed: [Word, string][] = [['keysStart', '↩  esc'], ['keysTabs', '⌘1  ⌘2  ⌘3  ⌘4  ⌘5'], ['keysSelect', '⌘A  ⌫'], ['keysPlay', `␣  ${onWindows ? 'F11' : '⌃⌘F'}  ⌘C`]];
@@ -126,9 +128,8 @@ const pages: Record<Section, () => string> = {
     ? `<button class="pl" data-a="story-link" data-v="${escape(n.id)}">${w('newsMore')}</button>` : ''}</article>`).join('')}</div>${toggle('announcements', w('announcements'))}`,
   about: () => `<div class="kh">${coffee}<div><b>${w('coffeeTitle')}</b><p>${w('coffeeText')}${app.coffee ? '' : ` ${w('coffeeSoon')}`}</p><button class="pl d" data-a="link" data-v="${app.coffee ? 'coffee' : 'project'}">${w(app.coffee ? 'coffee' : 'project')}</button></div></div>
     ${version()}${warning()}
-    <div class="st"><span>${w('autoUpdate')}<small>${w('autoUpdateNote')}</small></span><span class="ok">${icon('check')}</span></div>
-    <div class="st"><span>${w('counted')}<small>${w('countedNote')}</small></span><button class="pl" data-a="link" data-v="privacy">${w('privacy')}</button></div>${opens('counts', w('counts'))}
-    ${opens('site', w('meet'), w('meetNote'))}${opens('changes', w('changes'))}${opens('problem', w('report'), w('reportNote'))}
+    ${toggle('autoUpdate', w('autoUpdate'), w('autoUpdateNote'))}
+    ${opens('site', w('meet'), w('meetNote'))}${opens('changes', w('changes'))}${opens('privacy', w('privacy'))}${opens('problem', w('report'), w('reportNote'))}
     <div class="st"><span>${w('madeBy')}<small>Ramazan Doğan</small></span><button class="pl" data-a="story">${w('story')}</button></div>`,
 };
 
@@ -167,7 +168,7 @@ page.addEventListener('click', event => {
   else if (a === 'folder') void call('choose_folder', { kind: v });
   else if (a === 'look') void look();
   else if (a === 'update') void call('install_update');
-  else if (a === 'default') void call('make_default').then(refresh);
+  else if (a === 'default') void call('make_default', { pictures: v === 'pictures' }).then(refresh);
   else if (a === 'clear') void call('remove_clips', { id: null });
   else if (a === 'usual') void set('keys', {});
   else if (a === 'permit') void permit(v!).then(refresh);

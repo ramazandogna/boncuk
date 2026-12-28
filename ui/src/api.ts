@@ -40,6 +40,8 @@ export interface Settings {
   captionLanguage: 'tr' | 'en' | 'ja';
   announcements: boolean;
   defaultAsked: boolean;
+  picturesAsked: boolean;
+  autoUpdate: boolean;
   openShortcut: string;
   recordShortcut: string;
   storySeen: boolean;
@@ -51,7 +53,7 @@ export interface Settings {
   area: Area;
 }
 
-export type Permission = 'screen' | 'microphone' | 'camera' | 'documents' | 'notifications';
+export type Permission = 'screen' | 'microphone' | 'camera' | 'documents' | 'notifications' | 'paste';
 /** `denied` means that macOS will not ask again, and only System Settings can help. */
 export type Grant = 'granted' | 'unasked' | 'denied';
 
@@ -90,6 +92,7 @@ export interface Snapshot {
   /** The newest announcement, until it was read or put away. */
   news: News | null;
   isDefault: boolean;
+  opensPictures: boolean;
   coffee: boolean;
   permissions: Record<Permission, Grant>;
   folders: Record<Kind, string>;

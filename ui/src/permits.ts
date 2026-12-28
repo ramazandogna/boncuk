@@ -16,8 +16,11 @@ const control = (name: Permission, grant: Grant) => grant === 'granted'
 
 export const permit = (name: string) => name === 'documents' ? call('permit_documents') : call('permit', { name });
 
-/** The rows in the first start and in the settings, or only some of them. */
-export const permits = (app: Snapshot, only?: Permission) => ROWS.filter(([name]) => !only || name === only).map(([name, sign, word, note]) =>
+/** It belongs to the clipboard and is asked for there, not in the first start. */
+const PASTE: typeof ROWS = [['paste', 'clipboard', 'permitPaste', 'permitPasteNote']];
+
+/** The rows in the first start and in the settings, or only one of them. */
+export const permits = (app: Snapshot, only?: Permission) => (only ? [...ROWS, ...PASTE].filter(([name]) => name === only) : ROWS).map(([name, sign, word, note]) =>
   `<div class="st permit"><span class="ic">${icon(sign)}</span><span>${w(word)}<small>${w(note)}</small></span>${control(name, app.permissions[name])}</div>`).join('');
 
 export const complete = (app: Snapshot) => ROWS.every(([name]) => app.permissions[name] === 'granted');

@@ -287,3 +287,27 @@ body{margin:0;background:transparent;color:var(--ink);font:16px/1.5 -apple-syste
 .qi{position:relative;width:34px;height:34px;display:grid;place-items:center;flex:none;color:var(--mavi)}.qi>.g{width:16px;height:16px}.qi.ok,.qi.no{border-radius:50%;background:var(--dolu);color:#fff}.qi.no{background:var(--shu)}.qr{position:absolute;inset:0;rotate:-90deg;fill:none;stroke:var(--hair);stroke-width:1.6}.qr .rr{stroke:var(--mavi);stroke-linecap:round;transition:stroke-dashoffset .15s linear}
 .hint{width:max-content;min-width:250px;max-width:360px;margin:0 auto;border-radius:99px;padding:5px 8px 5px 5px;display:flex;align-items:center}.hint.new>*{animation:hang .34s cubic-bezier(.3,1.25,.4,1)}.hint>button:first-child{flex:1;display:flex;align-items:center;gap:10px;text-align:start;border-radius:99px;padding:3px 12px 3px 5px}.hint>button:first-child>span:last-child{flex:1}.hint small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hint .ib{width:36px;height:38px;border-radius:50%;flex:none}@keyframes hang{from{opacity:0;transform:translateY(-8px)}}
 @media(prefers-reduced-motion:reduce){.hint.new>*{animation:none}}
+
+/* the foot of the panel, when a new version waits for a yes */
+.up{display:flex;align-items:center;gap:10px;margin:8px -6px -8px;padding:6px 0 0 8px;border-top:1px solid var(--hair);font-size:13px;font-weight:540}.up>span{flex:1}.up .pl{min-height:30px;padding:0 14px;font-size:13px}.up>.meter{width:120px;margin:0 8px 0 0}
+.fo:has(+.up){margin-bottom:0}.sb2:has(>.up){height:392px}
+.how{display:flex;gap:8px}
+
+/* Everything that can be pressed answers the pointer: a breath of blue, and light on what is
+   blue already. */
+@media(hover:hover){
+.pl:not(.d):hover,.keys:hover,.tb:hover span,.sr.one button:hover{background:color-mix(in srgb,var(--mavi) 15%,var(--well))}
+.pl.d:hover,.tb[aria-pressed=true]:hover span,.sm [aria-pressed=true]:hover,.tongues [aria-pressed=true]:hover{background:color-mix(in srgb,var(--dolu) 86%,#fff)!important;box-shadow:inset 0 1px 0 #ffffff80,0 6px 16px -8px var(--dolu)}
+.seg button:not([aria-pressed=true]):not(:disabled):hover,.ln button:hover,.dr:hover{color:var(--mavi)}
+.seg button:not([aria-pressed=true]):not(:disabled):hover{background:color-mix(in srgb,var(--mavi) 10%,transparent)}
+.ib:not([aria-pressed=true]):hover{color:var(--mavi);opacity:1}
+.ln button:hover{text-decoration:underline;text-underline-offset:3px}
+.eye:hover{scale:1.045}.eye.orb:hover{box-shadow:inset 0 0 0 1px #ffffff70,inset 0 2px 6px #ffffff60,0 10px 24px -12px var(--dolu)}
+.st select:hover,.rs select:hover{background-color:color-mix(in srgb,var(--mavi) 15%,var(--well))}
+button.st{position:relative}button.st::before{content:'';position:absolute;inset:3px -10px;border-radius:14px;background:color-mix(in srgb,var(--mavi) 9%,transparent);opacity:0;transition:opacity .14s;pointer-events:none}button.st:hover::before{opacity:1}
+button.st:hover .sw{box-shadow:0 0 0 3px color-mix(in srgb,var(--mavi) 22%,transparent)}
+.it:hover b{color:var(--mavi)}
+.sk:hover{filter:brightness(1.12)}.vol:hover{filter:saturate(1.3) brightness(1.08)}
+}
+.seg button,.ib,.ln button,.keys,.st select,.rs select,.dr{transition:background-color .14s,color .14s,opacity .14s,box-shadow .14s}
+.vol{cursor:pointer}

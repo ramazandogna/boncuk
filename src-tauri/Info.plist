@@ -18,6 +18,12 @@
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key><array><string>com.apple.m4a-audio</string><string>public.mp3</string><string>com.microsoft.waveform-audio</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Picture</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>public.png</string><string>public.jpeg</string><string>public.heic</string><string>com.compuserve.gif</string><string>public.tiff</string><string>org.webmproject.webp</string><string>com.microsoft.bmp</string></array>
+    </dict>
   </array>
   <key>NSMicrophoneUsageDescription</key><string>Boncuk records your voice when you start a recording. It stays on your Mac.</string>
   <key>NSCameraUsageDescription</key><string>Boncuk shows your camera on the screen while you record. It stays on your Mac.</string>
